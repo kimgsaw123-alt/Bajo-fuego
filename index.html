@@ -1076,18 +1076,22 @@
   #duelXrayError { max-width:270px; color:#ffd1d1; background:rgba(40,0,0,.9); border-radius:8px; padding:8px; font-size:12px; display:none; }
 
 
-  /* Panel de salas online: solo crea/unirse y presencia; no sincroniza acciones de combate. */
+  /* Panel de sala única permanente 1 vs 1 en Firebase Realtime Database */
   #bfRoomOverlay{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.94);font-family:Arial,sans-serif;color:#f8fafc;touch-action:manipulation}
   #bfRoomOverlay.open{display:flex}
   .bf-room-card{width:min(440px,100%);padding:22px;border:1px solid #475569;border-radius:16px;background:linear-gradient(160deg,#111827,#030712);box-shadow:0 18px 60px #000;}
-  .bf-room-card h2{margin:0 0 8px;font-size:22px;letter-spacing:1px;text-align:center}
-  .bf-room-card p{margin:8px 0 16px;color:#cbd5e1;font-size:13px;line-height:1.45;text-align:center}
+  .bf-room-card h2{margin:0 0 8px;font-size:21px;letter-spacing:1px;text-align:center}
+  .bf-room-card p{margin:8px 0 14px;color:#cbd5e1;font-size:13px;line-height:1.45;text-align:center}
+  .bf-room-slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .bf-slot-box{padding:10px;border-radius:10px;border:1px solid #334155;background:#090e1a;text-align:center;font-size:12px;line-height:1.35}
+  .bf-slot-box strong{display:block;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#7dd3fc;margin-bottom:3px}
   .bf-room-actions{display:grid;gap:10px}
-  .bf-room-btn{width:100%;padding:13px 12px;border:1px solid #38bdf8;border-radius:10px;background:#0c4a6e;color:#fff;font-weight:900;letter-spacing:.5px;font-size:14px}
+  .bf-room-btn{width:100%;padding:13px 12px;border:1px solid #38bdf8;border-radius:10px;background:#0c4a6e;color:#fff;font-weight:900;letter-spacing:.5px;font-size:14px;cursor:pointer}
+  .bf-room-btn.join-btn{border-color:#22c55e;background:#14532d}
   .bf-room-btn.secondary{background:#1e293b;border-color:#64748b}
-  #bfRoomCodeInput{width:100%;padding:13px;border:1px solid #64748b;border-radius:10px;background:#020617;color:#fff;text-align:center;font-size:20px;letter-spacing:4px;text-transform:uppercase;touch-action:manipulation}
-  #bfRoomCodeDisplay{margin:12px 0;padding:12px;border:1px dashed #38bdf8;border-radius:10px;text-align:center;font-size:28px;font-weight:900;letter-spacing:6px;color:#7dd3fc}
-  #bfRoomStatus{min-height:38px;margin-top:12px;color:#bae6fd;font-size:13px;text-align:center;line-height:1.4}
+  #bfRoomWaiting{display:grid;gap:10px}
+  #bfRoomRole{margin:4px 0 6px;padding:10px;border-radius:10px;border:1px dashed #38bdf8;text-align:center;font-size:15px;font-weight:900;color:#7dd3fc}
+  #bfRoomStatus{min-height:42px;margin-top:12px;color:#bae6fd;font-size:13px;text-align:center;line-height:1.4}
   #bfRoomClose{margin-top:12px;background:#334155;border-color:#64748b}
   .bf-room-hidden{display:none!important}
 </style>
@@ -1095,20 +1099,27 @@
 <body>
 <canvas id="gameCanvas"></canvas>
 
-<div id="bfRoomOverlay" role="dialog" aria-modal="true" aria-label="Salas online BAJO FUEGO">
+<div id="bfRoomOverlay" role="dialog" aria-modal="true" aria-label="Sala única online BAJO FUEGO">
   <div class="bf-room-card">
-    <h2>BAJO FUEGO · SALA ONLINE</h2>
-    <p>Crea una sala privada o entra con el código de otra persona. Esta conexión gestiona únicamente la sala y el estado de conexión.</p>
+    <h2>BAJO FUEGO · SALA 1VS1</h2>
+    <p>Sala única permanente. Sin códigos: el primer celular crea la sala y el segundo se une directo.</p>
+    <div class="bf-room-slots">
+      <div id="bfHostSlotBox" class="bf-slot-box">
+        <strong>ANFITRIÓN (P1)</strong>
+        <span id="bfHostSlotState">Libre</span>
+      </div>
+      <div id="bfGuestSlotBox" class="bf-slot-box">
+        <strong>INVITADO (P2)</strong>
+        <span id="bfGuestSlotState">Libre</span>
+      </div>
+    </div>
     <div id="bfRoomHome" class="bf-room-actions">
       <button id="bfCreateRoom" class="bf-room-btn" type="button">CREAR SALA</button>
-      <input id="bfRoomCodeInput" maxlength="6" autocomplete="off" placeholder="CÓDIGO" aria-label="Código de sala">
-      <button id="bfJoinRoom" class="bf-room-btn" type="button">UNIRSE A SALA</button>
+      <button id="bfJoinRoom" class="bf-room-btn join-btn" type="button">UNIRSE</button>
     </div>
     <div id="bfRoomWaiting" class="bf-room-hidden">
-      <p>COMPARTE ESTE CÓDIGO CON TU INVITADO</p>
-      <div id="bfRoomCodeDisplay">------</div>
-      <p id="bfRoomRole">Anfitrión</p>
-      <button id="bfCopyRoomCode" class="bf-room-btn secondary" type="button">COPIAR CÓDIGO</button>
+      <div id="bfRoomRole">Conectado</div>
+      <button id="bfContinue1v1Selector" class="bf-room-btn join-btn" type="button">IR A SELECCIÓN 1VS1</button>
       <button id="bfLeaveRoom" class="bf-room-btn secondary" type="button">SALIR DE LA SALA</button>
     </div>
     <div id="bfRoomStatus" aria-live="polite">Conectando con Firebase…</div>
@@ -1860,13 +1871,11 @@
 
   let playerBullets = [];
   let enemyBullets = [];
-  // Enemigos controlados por IA para el modo historia.
   const storyBots = [];
   const ammoPickups = [];
-  // Escala de juego: 30 px por pie. Alcance máximo: 10 pies.
   const STORY_BULLET_RANGE_PX = 300;
-  const BOT_FIRE_VISION_RANGE_PX = 150; // Soldados: 5 pies a 30 px por pie
-  const BOSS_FIRE_VISION_RANGE_PX = 420; // Jefe: percepción superior para no esperar al cuerpo a cuerpo
+  const BOT_FIRE_VISION_RANGE_PX = 150;
+  const BOSS_FIRE_VISION_RANGE_PX = 420;
   const BOT_AMMO_CAPACITY = 24;
   const storyBoxRewardsClaimed = new Set();
   const STORY_BOT_SPEED = 62;
@@ -2547,6 +2556,10 @@
     updateSelectionUi();
   };
 
+  window.open1v1SelectorFromRoom = function () {
+    openMultiplayer1v1Selector();
+  };
+
   window.setRemoteP2Input = function (inputObj = {}) {
     if (!p2Duel.active || !p2Duel.alive) return;
     if (typeof inputObj.moveDir === 'number') p2Duel.remoteMoveDir = Math.max(-1, Math.min(1, inputObj.moveDir));
@@ -2774,8 +2787,6 @@
         if (result && typeof result.then === 'function') await result;
         btnMenuFullscreen.textContent = 'SALIR DE PANTALLA COMPLETA';
       } else {
-        // En navegadores sin Fullscreen API no es posible ocultar la barra
-        // del navegador desde una página normal; se conserva el juego usable.
         btnMenuFullscreen.textContent = 'USA INSTALAR / AÑADIR A INICIO';
       }
     } catch (_) {
@@ -3839,15 +3850,6 @@
     return -1;
   }
 
-  function isGluedToBoxAndCrouched() {
-    if (player.boxIdx >= 0 || isClimbAnimState() || !(player.isCrouched || isCrouchAnimState())) return false;
-    const boxes = getBoxesWorld();
-    return boxes.some(box =>
-      (Math.abs((player.x + ENTITY_HALF_WIDTH) - box.left) <= 10 && player.x <= box.left + 8) ||
-      (Math.abs((player.x - ENTITY_HALF_WIDTH) - box.right) <= 10 && player.x >= box.right - 8)
-    );
-  }
-
   function startClimbUpToBox() {
     if (missionPhase !== 'playing' || player.isDown || isLockedState() || player.state === 'turn' || player.boxIdx >= 0) return;
     const boxes = getBoxesWorld();
@@ -3862,7 +3864,6 @@
     player.fireHeld = false;
     player.isCrouched = false;
     player.isSprinting = false;
-    // Mantener sprintHeld: al terminar la animación, el operador continúa corriendo.
     player.climbTargetBoxIdx = climbIdx;
     player.climbFromX = player.x;
     player.climbToX = resolvePlayerSeparationAgainstDuelP2(rawTopX, player.facing, bounds, boxes);
@@ -3885,7 +3886,6 @@
     player.fireHeld = false;
     player.isCrouched = false;
     player.isSprinting = false;
-    // Conservar sprintHeld para bajar y retomar la carrera sin interrupción.
     player.climbTargetBoxIdx = -1;
     player.climbFromX = player.x;
     player.climbToX = dropX;
@@ -3935,14 +3935,12 @@
     armorText.classList.toggle('empty', armorPct <= 0);
     armorBar.style.width = `${armorPct}%`;
 
-
     if (isDuel1v1Mode) {
       const p2HpPct = Math.max(0, Math.round((p2Duel.hp / p2Duel.maxHp) * 100));
       missionCounterBadge.textContent = `1VS1 • P1 ${pct}% vs P2 ${p2HpPct}%`;
     } else {
       missionCounterBadge.textContent = `DIFICULTAD: ${getDiffConfig().label}`;
     }
-
 
     const magsAvailable = getAvailableMagsCount();
     const outOfMagWithReserve = player.magAmmo <= 0 && player.reserveAmmo > 0 && !isReloading();
@@ -4145,7 +4143,6 @@
     };
   }
 
-  // ===== IA DE ENEMIGOS DEL MODO HISTORIA =====
   function resetStoryBots(bounds) {
     for (const oldBot of storyBots) stopBotAudio(oldBot);
     storyBots.length = 0;
@@ -4156,8 +4153,6 @@
     const perBox = getDiffConfig().enemiesPerBox || 2;
     const boxes = getBoxesWorld();
     let id = 0;
-    // Las primeras cuatro cajas reciben exactamente el grupo de la dificultad.
-    // La quinta caja queda reservada exclusivamente para el jefe final.
     boxes.slice(0, 4).forEach((box, boxIdx) => {
       const offsetsByCount = {
         2: [-105, 105],
@@ -4189,7 +4184,6 @@
       }
     });
 
-    // Jefe solo en la última caja, con más salud, blindaje y decisiones tácticas.
     const lastBoxIdx = boxes.length - 1;
     const lastBox = boxes[lastBoxIdx];
     const bossX = lastBox.left + BOX_WIDTH * 0.5;
@@ -4257,7 +4251,7 @@
     }
   }
 
-  function drawAmmoPickups(floorY) {
+  function drawAmmoPickups() {
     for (const pickup of ammoPickups) {
       const sx = Math.round(pickup.x - cameraX);
       if (sx < -40 || sx > W + 40) continue;
@@ -4281,41 +4275,13 @@
     }
   }
 
-  function grantClearedBoxReward(boxIdx, floorY) {
-    if (storyBoxRewardsClaimed.has(boxIdx)) return;
-    storyBoxRewardsClaimed.add(boxIdx);
-    player.hp = player.maxHp;
-    let message = `CAJA ${boxIdx + 1} ASEGURADA • SALUD 100%`;
-    if (currentDifficultyKey === 'dificil') {
-      player.armor = Math.min(player.maxArmor, player.armor + player.maxArmor * 0.5);
-      message += ' • +50% CHALECO';
-    }
-    const color = currentDifficultyKey === 'dificil' ? '#93c5fd' : '#fca5a5';
-    addTag(player.x, floorY - 145, message, color);
-    saveCurrentProgress();
-    syncHud();
-  }
-
-  function checkStoryBoxCleared(boxIdx, floorY) {
-    const members = storyBots.filter(bot => !bot.isBoss && bot.teamId === boxIdx);
-    if (members.length && members.every(bot => !bot.alive)) grantClearedBoxReward(boxIdx, floorY);
-  }
-
   function updateStoryBots(dtMs, floorY, metrics, boxes, bounds) {
     if (isDuel1v1Mode || missionPhase !== 'playing') return;
     const dt = dtMs / 1000;
-    const coverCycleMs = 1850;
-    const teamSizes = new Map();
-    for (const member of storyBots) {
-      if (!member.isBoss) teamSizes.set(member.teamId, (teamSizes.get(member.teamId) || 0) + 1);
-    }
-
     const livingNormalBots = storyBots.some(bot => bot.alive && !bot.isBoss);
 
     for (const bot of storyBots) {
       if (!bot.alive) continue;
-      // El jefe permanece en su última caja y no combate hasta que caiga
-      // el último soldado normal: primero se supera toda la línea de secuaces.
       if (bot.isBoss && livingNormalBots) {
         bot.isMoving = false;
         bot.isReloading = false;
@@ -4327,7 +4293,6 @@
       bot.crouchTimerMs = Math.max(0, (bot.crouchTimerMs || 0) - dtMs);
       bot.supportY = Number.isFinite(bot.supportY) ? bot.supportY : floorY;
 
-      // Animación breve al subir o bajar de una caja.
       if (bot.climbState) {
         bot.climbElapsedMs += dtMs;
         const t = Math.min(1, bot.climbElapsedMs / bot.climbDurationMs);
@@ -4348,8 +4313,6 @@
       const dx = player.x - bot.x;
       const distance = Math.abs(dx);
       bot.facing = dx >= 0 ? 1 : -1;
-      // El jefe reajusta su táctica con más frecuencia: busca ángulo, cambia de nivel
-      // usando cajas y evita quedarse quieto si el jugador cambia de posición.
       if (bot.isBoss) {
         bot.tacticalDecisionMs = Math.max(0, (bot.tacticalDecisionMs || 0) - dtMs);
         bot.coverDecisionMs = Math.max(0, (bot.coverDecisionMs || 0) - dtMs);
@@ -4357,9 +4320,6 @@
           bot.lastPlayerX = player.x;
           bot.tacticalDecisionMs = 260 + Math.random() * 180;
           const playerOnGround = player.boxIdx < 0;
-          const bossOnGround = bot.boxIdx < 0;
-          // Busca cobertura en la caja final cuando el jugador está expuesto;
-          // si ambos quedan frente a frente, cambia de posición en vez de quedarse quieto.
           if (distance < 155 && playerOnGround && bot.boxIdx >= 0) {
             bot.isCrouched = true;
             bot.coverDecisionMs = 700 + Math.random() * 500;
@@ -4373,9 +4333,6 @@
         }
       }
 
-      // Los soldados normales no recargan ni alternan turnos artificialmente:
-      // conservan sus 24 disparos y solo abren fuego dentro de los cinco pies.
-      // El jefe sí administra un cargador y reserva, y recarga únicamente al vaciarlo.
       if (bot.isBoss) {
         if (bot.reloadMs > 0) {
           bot.reloadMs = Math.max(0, bot.reloadMs - dtMs);
@@ -4501,9 +4458,6 @@
       if (botSprite && botSprite.loaded && botSprite.naturalWidth && botSprite.naturalHeight) {
         const b = botSprite.bounds || { x: 0, y: 0, w: botSprite.naturalWidth, h: botSprite.naturalHeight, footY: botSprite.naturalHeight };
         const footY = b.footY || (b.y + b.h);
-        // Usar exactamente el mismo factor de escala que el jugador.
-        // No calcular una escala independiente a partir del recorte de cada
-        // sprite: eso hacía que ciertas poses de los bots parecieran gigantes.
         const stateScale = bot.isCrouched
           ? CROUCH_SCALE_FACTOR
           : (bot.isMoving ? WALK_SCALE_FACTOR : 1);
@@ -4619,8 +4573,6 @@
     if (isMovingShot && !player.isCrouched && moveDir !== 0) {
       setState('shootMove', player.state === 'shootMove' ? (player.animIdx + 1) % shootMoveFrames.length : 0);
     } else if (player.isCrouched) {
-      // No reiniciar la secuencia en cada bala: una vez iniciada, avanza
-      // hasta el último fotograma y permanece allí mientras siga disparando.
       if (player.state !== 'crouchFire') setState('crouchFire', 0);
     } else {
       setState('fire', 0);
@@ -4996,9 +4948,6 @@
           const botBox = getEntityHitboxWorld(bot, floorY, metrics, Boolean(bot.isCrouched));
           const botHit = segmentIntersectsRect(prevX, prevY, b.x, b.y, botBox);
           if (!botHit) continue;
-          // Solo falla el disparo del jugador cuando él está de pie
-          // y el objetivo enemigo está agachado. La bala fallida se consume
-          // aquí mismo para impedir que vuelva a impactar en el siguiente frame.
           if (!b.firedCrouched && bot.isCrouched && Math.random() < 0.30) {
             addTag(bot.x, botBox.top - 12, 'FALLO', '#cbd5e1');
             hitStoryBot = true;
@@ -5022,7 +4971,6 @@
             ammoPickups.push({ x: bot.x, y: getSupportYForEntity(bot, floorY) - 12, amount: bot.isBoss ? 24 : 12, lifeMs: 60000, phase: Math.random() * Math.PI * 2 });
             addTag(bot.x, botBox.top - 14, bot.isBoss ? 'JEFE FINAL ELIMINADO' : 'HOSTIL ELIMINADO', '#f87171');
             if (bot.isBoss) {
-              // La misión termina únicamente al derrotar al jefe final.
               setTimeout(() => {
                 if (missionPhase === 'playing' && !isDuel1v1Mode) finishMission('victory');
               }, 900);
@@ -5041,24 +4989,25 @@
         const p2Box = getEntityHitboxWorld(p2Duel, floorY, metrics, p2Duel.isCrouched);
         const p2Hit = segmentIntersectsRect(prevX, prevY, b.x, b.y, p2Box);
         if (p2Hit) {
-          const dmgRes = applyBulletHitWithArmor(p2Duel, p2Duel.isCrouched, 1);
-          p2Duel.hitFlashMs = 95;
-          if (dmgRes.hpLost > 0) spawnBloodSplash(p2Hit.x, p2Hit.y, b.vx >= 0 ? 1 : -1, floorY, 10);
-          spawnHitmarker(p2Hit.x, p2Hit.y, dmgRes.hpLost > 0);
+          if (!b.firedCrouched && p2Duel.isCrouched && Math.random() < 0.30) {
+            addTag(p2Duel.x, p2Box.top - 12, 'FALLO', '#cbd5e1');
+            continue;
+          }
+          const dmg = applyBulletHitWithArmor(p2Duel, p2Duel.isCrouched, 1);
+          p2Duel.hitFlashMs = 110;
+          spawnHitmarker(p2Hit.x, p2Hit.y, dmg.hpLost > 0);
+          spawnBloodSplash(p2Hit.x, p2Hit.y, Math.sign(b.vx), floorY, dmg.hpLost > 0 ? 12 : 5);
+          addTag(p2Duel.x, p2Box.top - 12, dmg.hpLost > 0 ? `-${dmg.hpLost} HP` : `-${dmg.armorLost} CHALECO`, dmg.hpLost > 0 ? '#fca5a5' : '#e2e8f0');
           if (p2Duel.hp <= 0) {
             p2Duel.alive = false;
-            addTag(p2Duel.x, p2Box.top - 16, 'P2 ELIMINADO', '#60a5fa');
             finishMission('victory');
-            return;
-          } else {
-            addTag(p2Duel.x, p2Box.top - 12, dmgRes.hpLost > 0 ? `P2 SAL -${dmgRes.hpLost}%` : `P2 CHL -${dmgRes.armorLost}%`, '#93c5fd');
           }
           syncHud();
           continue;
         }
       }
 
-      if (b.x > -100 && b.x < bounds.mapWidth + 100) nextPlayerBullets.push(b);
+      if (b.x >= bounds.minX - 60 && b.x <= bounds.maxX + 60) nextPlayerBullets.push(b);
     }
     playerBullets = nextPlayerBullets;
 
@@ -5067,76 +5016,76 @@
       const prevX = b.x, prevY = b.y;
       const res = advanceBulletWithBoxesCollision(b, dtSec, boxes, true, 4);
       if (res.hitBox) {
-        spawnBoxImpactSparks(res.hitX, res.hitY, b.vx, true);
+        spawnBoxImpactSparks(res.hitX, res.hitY, b.vx, Math.abs(res.hitX - (b.originX ?? prevX)) >= 165);
         continue;
       }
+
       b.distanceTravelled = (b.distanceTravelled || 0) + Math.hypot(b.x - prevX, b.y - prevY);
-      if (b.distanceTravelled >= (b.maxRange || STORY_BULLET_RANGE_PX)) continue;
-      if (isTargetCoveredByBox(player.x, isPlayerCrouchedNow, prevX, b.x, boxes)) {
-        addTag(player.x, pHitbox.top - 12, 'COBERTURA (0 DAÑO)', '#38bdf8');
-        continue;
-      }
-      const playerHit = segmentIntersectsRect(prevX, prevY, b.x, b.y, pHitbox);
-      if (playerHit && !player.isDown && missionPhase === 'playing') {
-        // Solo falla el disparo enemigo cuando el jugador está agachado
-        // y quien disparó estaba de pie. La bala se elimina: nunca causa daño
-        // ni puede quedarse viva para impactar en una actualización posterior.
-        if (!b.firedCrouched && isPlayerCrouchedNow && Math.random() < 0.30) {
-          addTag(player.x, pHitbox.top - 12, 'ESQUIVASTE', '#93c5fd');
+      if (b.fromStoryBot && b.distanceTravelled >= (b.maxRange || STORY_BULLET_RANGE_PX)) continue;
+
+      if (!player.isDown) {
+        if (isTargetCoveredByBox(player.x, isPlayerCrouchedNow, prevX, b.x, boxes)) {
+          addTag(player.x, pHitbox.top - 10, 'CUBIERTO', '#93c5fd');
           continue;
         }
-        const prevHp = player.hp;
-        const dmgRes = applyBulletHitWithArmor(player, isPlayerCrouchedNow, b.dmgMult || 1);
-        player.hitFlashMs = 100;
-        if (dmgRes.hpLost > 0) spawnBloodSplash(playerHit.x, playerHit.y, b.vx >= 0 ? 1 : -1, floorY, 12);
-        triggerHitScreenShake(dmgRes.hpLost > 0);
-        if (player.hp <= 0 && prevHp > 0) {
-          finishMission('defeat');
+        const pHit = segmentIntersectsRect(prevX, prevY, b.x, b.y, pHitbox);
+        if (pHit) {
+          if (!b.firedCrouched && isPlayerCrouchedNow && Math.random() < 0.30) {
+            addTag(player.x, pHitbox.top - 10, 'FALLO', '#cbd5e1');
+            continue;
+          }
+          const dmg = applyBulletHitWithArmor(player, isPlayerCrouchedNow, b.dmgMult || 1);
+          player.hitFlashMs = 115;
+          triggerHitScreenShake(dmg.hpLost > 0);
+          spawnHitmarker(pHit.x, pHit.y, dmg.hpLost > 0);
+          spawnBloodSplash(pHit.x, pHit.y, Math.sign(b.vx), floorY, dmg.hpLost > 0 ? 12 : 5);
+          addTag(player.x, pHitbox.top - 12, dmg.hpLost > 0 ? `-${dmg.hpLost} HP` : `-${dmg.armorLost} CHALECO`, dmg.hpLost > 0 ? '#f87171' : '#e2e8f0');
+          if (!isDuel1v1Mode) saveCurrentProgress();
+          if (player.hp <= 0) finishMission('defeat');
+          syncHud();
+          continue;
         }
-        syncHud();
-        continue;
       }
-      if (b.x > -100 && b.x < bounds.mapWidth + 100) nextEnemyBullets.push(b);
+
+      if (b.x >= bounds.minX - 60 && b.x <= bounds.maxX + 60) nextEnemyBullets.push(b);
     }
     enemyBullets = nextEnemyBullets;
 
-    updateVisualFeedback(dtMs);
+    floatingTags = floatingTags
+      .map(t => ({ ...t, y: t.y - 24 * dtSec, lifeMs: t.lifeMs - dtMs }))
+      .filter(t => t.lifeMs > 0);
+
     updateBloodSplashes(dtMs);
-    floatingTags = floatingTags.map(t => ({ ...t, y: t.y - 0.55, lifeMs: t.lifeMs - dtMs })).filter(t => t.lifeMs > 0);
   }
 
-  function update(dt, nowMs) {
-    if (missionPhase !== 'playing') {
-      updateWalkSoundState();
-      return;
-    }
-    ambientTimeSec += dt;
-    if (player.x === null) player.x = 240;
+  function updatePlayer(dtMs, nowMs) {
+    const dt = dtMs / 1000;
     const bounds = getMapBounds();
     const boxes = getBoxesWorld();
-    const dtMs = dt * 1000;
+    const floorY = Math.round(H * 0.78);
+    const metrics = getUniformCharacterMetrics();
 
     if (screenShakeTimerMs > 0) screenShakeTimerMs = Math.max(0, screenShakeTimerMs - dtMs);
-    if (hitstopMs > 0) {
-      hitstopMs = Math.max(0, hitstopMs - dtMs);
-      updateVisualFeedback(dtMs * 0.35);
-      updateBloodSplashes(dtMs * 0.35);
-      updateWalkSoundState();
+
+    if (missionPhase !== 'playing') {
+      updateSmoothClimbProgress(dt);
+      updateVisualFeedback(dtMs);
       return;
     }
 
-    const floorY = Math.round(H * 0.78);
-    const metrics = getUniformCharacterMetrics();
+    if (hitstopMs > 0) {
+      hitstopMs = Math.max(0, hitstopMs - dtMs);
+      updateSmoothClimbProgress(dt);
+      updateVisualFeedback(dtMs);
+      return;
+    }
 
     if (player.isDown) {
       player.state = 'crouchHold';
       player.animIdx = CROUCH_HOLD_INDEX;
       updateSmoothClimbProgress(dt);
-      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
-      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
-      updateEdgeVisionDarkness(dt);
       updateProjectiles(dtMs, floorY, metrics);
-      updateWalkSoundState();
+      updateVisualFeedback(dtMs);
       return;
     }
 
@@ -5148,448 +5097,614 @@
         player.animTimer -= CLIMB_FRAME_MS;
         if (player.animIdx < climbBoxFrames.length - 1) {
           player.animIdx++;
-          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * (player.animIdx / (climbBoxFrames.length - 1));
         } else {
-          player.x = player.climbToX;
-          player.boxIdx = player.climbTargetBoxIdx >= 0 ? player.climbTargetBoxIdx : 0;
+          player.boxIdx = player.climbTargetBoxIdx;
           player.climbTargetBoxIdx = -1;
-          player.isCrouched = false;
-          player.isSprinting = carrySprintAcrossClimb;
-          sprintHeld = carrySprintAcrossClimb;
-          player.aimEngaged = true;
-          player.hasAimedOrShot = true;
-          setState(carrySprintAcrossClimb ? 'sprint' : 'hold', 0);
+          player.x = resolvePlayerSeparationAgainstDuelP2(player.climbToX, player.facing, bounds, boxes);
+          player.climbFromX = player.x;
+          player.climbToX = player.x;
+          const shouldResumeSprint = carrySprintAcrossClimb;
+          carrySprintAcrossClimb = false;
+          sprintHeld = shouldResumeSprint;
+          player.isSprinting = shouldResumeSprint;
+          setState(shouldResumeSprint ? 'sprint' : (moveDir !== 0 ? 'walk' : 'idle'), 0);
           break;
         }
       }
-    } else if (player.state === 'climbDown') {
+      if (player.state === 'climbUp') {
+        const progress = Math.min(1, (player.animIdx + 1) / climbBoxFrames.length);
+        player.x = resolvePlayerSeparationAgainstDuelP2(
+          player.climbFromX + (player.climbToX - player.climbFromX) * progress,
+          player.facing,
+          bounds,
+          boxes
+        );
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
+    }
+
+    if (player.state === 'climbDown') {
       player.animTimer += dtMs;
       while (player.animTimer >= CLIMB_FRAME_MS && player.state === 'climbDown') {
         player.animTimer -= CLIMB_FRAME_MS;
         if (player.animIdx < climbDownFrames.length - 1) {
           player.animIdx++;
-          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * (player.animIdx / (climbDownFrames.length - 1));
         } else {
-          player.x = resolveGroundXWithBoxes(player.climbToX, player.facing, boxes, bounds);
           player.boxIdx = -1;
           player.climbTargetBoxIdx = -1;
-          player.isCrouched = false;
-          player.isSprinting = carrySprintAcrossClimb;
-          sprintHeld = carrySprintAcrossClimb;
-          player.aimEngaged = true;
-          player.hasAimedOrShot = true;
-          setState(carrySprintAcrossClimb ? 'sprint' : (moveDir !== 0 ? 'aimWalk' : 'hold'), 0);
+          player.x = resolvePlayerSeparationAgainstDuelP2(player.climbToX, player.facing, bounds, boxes);
+          player.climbFromX = player.x;
+          player.climbToX = player.x;
+          const shouldResumeSprint = carrySprintAcrossClimb;
           carrySprintAcrossClimb = false;
+          sprintHeld = shouldResumeSprint;
+          player.isSprinting = shouldResumeSprint;
+          setState(shouldResumeSprint ? 'sprint' : (moveDir !== 0 ? 'walk' : 'idle'), 0);
           break;
         }
       }
+      if (player.state === 'climbDown') {
+        const progress = Math.min(1, (player.animIdx + 1) / climbDownFrames.length);
+        player.x = resolvePlayerSeparationAgainstDuelP2(
+          player.climbFromX + (player.climbToX - player.climbFromX) * progress,
+          player.facing,
+          bounds,
+          boxes
+        );
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
     }
 
-    updateSmoothClimbProgress(dt);
-
-    if (!sprintHeld && player.isSprinting) {
-      player.isSprinting = false;
-      if (player.state === 'sprint' && !isLockedState() && player.state !== 'turn') setState(resolveLocomotionState());
-      else syncHud();
-    }
-
-    if (!player.aimEngaged || !canShoot()) player.fireHeld = false;
-    if (!canShoot() && ['fire', 'crouchFire', 'shootMove'].includes(player.state)) setState(resolveLocomotionState());
-
-    if (player.aimEngaged && player.fireHeld && canShoot() && !isLockedState() && player.state !== 'turn') {
-      const movingNow = !player.isCrouched && moveDir !== 0;
-      const cadenceMs = movingNow ? SHOOT_MOVE_SHOT_MS : (player.isCrouched ? CROUCH_PISTOL_SHOT_MS : PISTOL_SHOT_MS);
-      if (nowMs - player.lastShotMs >= cadenceMs) triggerShot(nowMs, movingNow);
-    }
-
-    if (moveDir !== 0 && !player.isCrouched && !isLockedState() && player.state !== 'turn') {
-      if (player.facing !== moveDir && !player.aimEngaged) {
-        startTurn(moveDir);
-      } else {
-        if (player.aimEngaged && ['fire', 'hold'].includes(player.state)) {
-          setState((player.fireHeld && canShoot()) ? 'shootMove' : 'aimWalk');
-        }
-        const isBackingUpInCombat = player.aimEngaged && player.facing !== moveDir;
-        const sprintingThroughTraversal = Boolean(sprintHeld && player.isSprinting && !player.isCrouched);
-        const speed = sprintingThroughTraversal
-          ? SPRINT_SPEED_PX
-          : (isBackingUpInCombat ? 88 : (player.aimEngaged ? 96 : 92));
-        const candidateX = Math.max(bounds.minX, Math.min(bounds.maxX, player.x + moveDir * speed * dt));
-
-        // Si el jugador mantiene correr y llega a una caja, iniciar la subida
-        // sin exigir una pausa ni un toque adicional en otro botón.
-        if (sprintingThroughTraversal && player.boxIdx < 0) {
-          const sprintAdjacentBox = boxes.find(box => moveDir > 0
-            ? (player.x <= box.left && box.left - (player.x + ENTITY_HALF_WIDTH) <= 34)
-            : (player.x >= box.right && (player.x - ENTITY_HALF_WIDTH) - box.right <= 34));
-          if (sprintAdjacentBox) {
-            player.facing = moveDir;
-            startClimbUpToBox();
-            if (isClimbAnimState()) return;
-          }
-        }
-
-        if (player.boxIdx >= 0 && boxes[player.boxIdx]) {
-          const currentBox = boxes[player.boxIdx];
-          const movingPastEdge = (moveDir > 0 && candidateX >= currentBox.right - ENTITY_HALF_WIDTH - 2) ||
-            (moveDir < 0 && candidateX <= currentBox.left + ENTITY_HALF_WIDTH + 2);
-          if (movingPastEdge) {
-            startClimbDownFromBox();
-          } else {
-            player.x = Math.max(currentBox.left + ENTITY_HALF_WIDTH, Math.min(currentBox.right - ENTITY_HALF_WIDTH, candidateX));
-          }
+    if (player.state === 'turn') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 42 && player.state === 'turn') {
+        player.animTimer -= 42;
+        if (player.animIdx < turnFrames.length - 1) {
+          player.animIdx++;
         } else {
-          player.x = resolveGroundXWithBoxes(candidateX, moveDir, boxes, bounds);
-        }
-
-        if (!isBackingUpInCombat) {
-          player.x = resolvePlayerSeparationAgainstDuelP2(player.x, moveDir, bounds, boxes);
+          if (player.pendingDir) {
+            player.facing = player.pendingDir;
+            player.pendingDir = null;
+          } else {
+            player.facing = player.facing === 1 ? -1 : 1;
+          }
+          const wasArmedTurn = player.turnArmed;
+          player.turnArmed = false;
+          if (wasArmedTurn) {
+            player.aimEngaged = true;
+            player.hasAimedOrShot = true;
+            setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0);
+          } else if (moveDir !== 0) {
+            setState((sprintHeld && player.isSprinting && !player.isCrouched) ? 'sprint' : 'walk', 0);
+          } else {
+            setState('idle', 0);
+          }
+          break;
         }
       }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
     }
-
-    if (!cameraDrag.active && Math.abs(cameraOffsetX) > 0.25) {
-      cameraOffsetX += (0 - cameraOffsetX) * (1 - Math.exp(-11 * dt));
-      if (Math.abs(cameraOffsetX) <= 0.25) cameraOffsetX = 0;
-    }
-
-    cameraX = Math.max(0, Math.min(Math.max(0, bounds.mapWidth - W), player.x - W * 0.35 + cameraOffsetX));
-
-    updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
-    updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
-    updateEdgeVisionDarkness(dt);
-    updateProjectiles(dtMs, floorY, metrics);
-    updateWalkSoundState();
-
-    if (missionPhase !== 'playing' || isClimbAnimState()) return;
-    if (player.state === 'idle') { stepIdleAnimation(dtMs); return; }
 
     if (player.state === 'crouchDown') {
       player.animTimer += dtMs;
-      while (player.animTimer >= 55 && player.state === 'crouchDown') {
-        player.animTimer -= 55;
+      while (player.animTimer >= 42 && player.state === 'crouchDown') {
+        player.animTimer -= 42;
         if (player.animIdx < CROUCH_HOLD_INDEX) player.animIdx++;
-        else { player.animIdx = CROUCH_HOLD_INDEX; setState('crouchHold', CROUCH_HOLD_INDEX); }
+        else { setState('crouchHold', CROUCH_HOLD_INDEX); break; }
       }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
       return;
     }
-    if (player.state === 'crouchHold') { player.animIdx = CROUCH_HOLD_INDEX; return; }
-    if (player.state === 'fire') {
-      if (!canShoot()) { setState('hold'); return; }
-      if (player.fireSettled) {
-        if (!player.fireHeld) { setState('hold'); return; }
-        player.animIdx = STAND_FIRE_HOLD_INDEX;
-        return;
-      }
-      const stepMs = PISTOL_SHOT_MS / fireFrames.length;
-      player.animTimer += dtMs;
-      while (player.animTimer >= stepMs && !player.fireSettled) {
-        player.animTimer -= stepMs;
-        if (player.animIdx < STAND_FIRE_HOLD_INDEX) player.animIdx++;
-        else { player.animIdx = STAND_FIRE_HOLD_INDEX; player.fireSettled = true; if (!player.fireHeld) { setState('hold'); return; } syncHud(); }
-      }
-      return;
-    }
-    if (player.state === 'crouchFire') {
-      if (!canShoot()) { setState('crouchHold', CROUCH_HOLD_INDEX); return; }
-      if (player.crouchFireSettled) {
-        player.animIdx = CROUCH_FIRE_END_INDEX;
-        if (!player.fireHeld) setState('crouchHold', CROUCH_HOLD_INDEX);
-        return;
-      }
-      player.animTimer += dtMs;
-      const frameMs = CROUCH_PISTOL_SHOT_MS / Math.max(1, crouchFireFrames.length);
-      while (player.animTimer >= frameMs && !player.crouchFireSettled) {
-        player.animTimer -= frameMs;
-        if (player.animIdx < CROUCH_FIRE_END_INDEX) {
-          player.animIdx++;
-        } else {
-          player.animIdx = CROUCH_FIRE_END_INDEX;
-          player.crouchFireSettled = true;
-          if (!player.fireHeld) { setState('crouchHold', CROUCH_HOLD_INDEX); return; }
-          syncHud();
-        }
-      }
-      return;
-    }
+
     if (player.state === 'standUp') {
       player.animTimer += dtMs;
-      while (player.animTimer >= 55 && player.state === 'standUp') {
-        player.animTimer -= 55;
+      while (player.animTimer >= 42 && player.state === 'standUp') {
+        player.animTimer -= 42;
         if (player.animIdx > 0) player.animIdx--;
         else {
-          player.animIdx = 0;
+          player.isCrouched = false;
           if (moveDir !== 0 && player.facing !== moveDir && !player.aimEngaged) startTurn(moveDir);
           else setState(resolveLocomotionState());
+          break;
         }
       }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
       return;
     }
-    if (player.state === 'turn') {
-      const seq = player.turnArmed ? armedTurnFrames : turnFrames;
-      player.animTimer += dtMs;
-      if (player.animTimer >= 55) {
-        player.animTimer = 0;
-        if (player.animIdx < seq.length - 1) player.animIdx++;
-        else { player.facing = player.pendingDir ?? (player.facing === 1 ? -1 : 1); player.pendingDir = null; player.turnArmed = false; setState(resolveLocomotionState()); }
-      }
-      return;
-    }
-    if (player.state === 'crouchReload') {
-      player.animIdx = Math.min(crouchReloadFrames.length - 1, Math.floor(player.stateElapsed / (RELOAD_MS / crouchReloadFrames.length)));
-      if (player.stateElapsed >= RELOAD_MS) { applyReloadFromReserve(); player.isCrouched = true; setState('crouchHold', CROUCH_HOLD_INDEX); }
-      return;
-    }
+
     if (player.state === 'reload') {
-      player.animIdx = Math.min(reloadFrames.length - 1, Math.floor(player.stateElapsed / (RELOAD_MS / reloadFrames.length)));
-      if (player.stateElapsed >= RELOAD_MS) { applyReloadFromReserve(); setState(resolveLocomotionState()); }
-      return;
-    }
-    if (player.state === 'aim') {
       player.animTimer += dtMs;
-      if (player.animTimer >= 60) { player.animTimer = 0; if (player.animIdx < AIM_LAST_INDEX) player.animIdx++; else setState('hold'); }
+      const stepMs = RELOAD_MS / reloadFrames.length;
+      while (player.animTimer >= stepMs && player.state === 'reload') {
+        player.animTimer -= stepMs;
+        if (player.animIdx < reloadFrames.length - 1) player.animIdx++;
+        else { applyReloadFromReserve(); setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0); break; }
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
       return;
     }
+
+    if (player.state === 'crouchReload') {
+      player.animTimer += dtMs;
+      const stepMs = RELOAD_MS / crouchReloadFrames.length;
+      while (player.animTimer >= stepMs && player.state === 'crouchReload') {
+        player.animTimer -= stepMs;
+        if (player.animIdx < crouchReloadFrames.length - 1) player.animIdx++;
+        else { applyReloadFromReserve(); setState('crouchHold', CROUCH_HOLD_INDEX); break; }
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
+    }
+
     if (player.state === 'holster') {
       player.animTimer += dtMs;
       while (player.animTimer >= 55 && player.state === 'holster') {
         player.animTimer -= 55;
         if (player.animIdx > 0) player.animIdx--;
-        else { player.aimEngaged = false; setState('idle', 0); }
+        else {
+          player.aimEngaged = false;
+          if (moveDir !== 0 && player.facing !== moveDir) startTurn(moveDir);
+          else setState(moveDir !== 0 ? ((sprintHeld && player.isSprinting) ? 'sprint' : 'walk') : 'idle', 0);
+          break;
+        }
       }
-      return;
-    }
-    if (player.state === 'shootMove') {
-      if (!canShoot() || moveDir === 0) { setState(resolveLocomotionState()); return; }
-      player.animTimer += dtMs;
-      while (player.animTimer >= 80) { player.animTimer -= 80; player.animIdx = (player.animIdx + 1) % shootMoveFrames.length; }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
       return;
     }
 
-    const seqMap = {
-      walk: { frames: walkFrames, ms: 95 },
-      sprint: { frames: sprintFrames, ms: SPRINT_FRAME_MS },
-      hold: { frames: holdFrames, ms: 150 },
-      aimWalk: { frames: aimWalkFrames, ms: 95 }
-    };
-    const cfg = seqMap[player.state];
-    if (!cfg) return;
-    player.animTimer += dtMs;
-    while (player.animTimer >= cfg.ms) {
-      player.animTimer -= cfg.ms;
-      player.animIdx = (player.animIdx + 1) % cfg.frames.length;
+    if (player.state === 'aim') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 55 && player.state === 'aim') {
+        player.animTimer -= 55;
+        if (player.animIdx < AIM_LAST_INDEX) player.animIdx++;
+        else {
+          if (aimShootActive && canShoot()) { player.fireHeld = true; triggerShot(nowMs, false); }
+          else setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0);
+          break;
+        }
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
     }
+
+    if (player.state === 'crouchFire') {
+      if (!canShoot()) {
+        player.fireHeld = false;
+        setState('crouchHold', CROUCH_HOLD_INDEX);
+      } else {
+        player.animTimer += dtMs;
+        while (player.animTimer >= 42 && player.state === 'crouchFire') {
+          player.animTimer -= 42;
+          if (player.animIdx < CROUCH_FIRE_END_INDEX) player.animIdx++;
+          else {
+            player.animIdx = CROUCH_FIRE_END_INDEX;
+            player.crouchFireSettled = true;
+            if (player.fireHeld && nowMs - player.lastShotMs >= CROUCH_PISTOL_SHOT_MS) {
+              player.magAmmo = Math.max(0, player.magAmmo - 1);
+              player.lastShotMs = nowMs;
+              playShotSound();
+              triggerDeviceVibration(20);
+              spawnPlayerBullet(floorY, metrics);
+              if (player.magAmmo === 0) { player.fireHeld = false; setState('crouchHold', CROUCH_HOLD_INDEX); break; }
+            } else if (!player.fireHeld) {
+              setState('crouchHold', CROUCH_HOLD_INDEX);
+              break;
+            }
+          }
+        }
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
+    }
+
+    if (player.state === 'fire') {
+      if (!canShoot()) {
+        player.fireHeld = false;
+        setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0);
+      } else {
+        player.animTimer += dtMs;
+        while (player.animTimer >= 42 && player.state === 'fire') {
+          player.animTimer -= 42;
+          if (player.animIdx < STAND_FIRE_HOLD_INDEX) player.animIdx++;
+          else {
+            player.animIdx = STAND_FIRE_HOLD_INDEX;
+            player.fireSettled = true;
+            if (player.fireHeld && nowMs - player.lastShotMs >= PISTOL_SHOT_MS) {
+              player.magAmmo = Math.max(0, player.magAmmo - 1);
+              player.lastShotMs = nowMs;
+              playShotSound();
+              triggerDeviceVibration(20);
+              spawnPlayerBullet(floorY, metrics);
+              if (player.magAmmo === 0) { player.fireHeld = false; setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0); break; }
+            } else if (!player.fireHeld) {
+              setState(moveDir !== 0 ? 'aimWalk' : 'hold', 0);
+              break;
+            }
+          }
+        }
+      }
+      updateSmoothClimbProgress(dt);
+      updateProjectiles(dtMs, floorY, metrics);
+      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateVisualFeedback(dtMs);
+      return;
+    }
+
+    const desiredState = resolveLocomotionState();
+    if (player.state !== desiredState && !(player.state === 'fire' && desiredState === 'hold') && !(player.state === 'crouchFire' && desiredState === 'crouchHold')) {
+      setState(desiredState);
+    }
+
+    if (!player.isCrouched && moveDir !== 0 && (player.facing === moveDir || player.aimEngaged)) {
+      const sprinting = Boolean(sprintHeld && player.isSprinting && !player.aimEngaged);
+      const speed = sprinting ? SPRINT_SPEED_PX : (player.aimEngaged ? 115 : 155);
+      const nextRawX = Math.max(bounds.minX, Math.min(bounds.maxX, player.x + moveDir * speed * dt));
+      if (player.boxIdx >= 0 && boxes[player.boxIdx]) {
+        const box = boxes[player.boxIdx];
+        if (nextRawX + ENTITY_HALF_WIDTH > box.right || nextRawX - ENTITY_HALF_WIDTH < box.left) {
+          startClimbDownFromBox();
+          updateSmoothClimbProgress(dt);
+          updateProjectiles(dtMs, floorY, metrics);
+          updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+          updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+          updateVisualFeedback(dtMs);
+          return;
+        }
+        player.x = resolvePlayerSeparationAgainstDuelP2(
+          Math.max(box.left + ENTITY_HALF_WIDTH, Math.min(box.right - ENTITY_HALF_WIDTH, nextRawX)),
+          moveDir,
+          bounds,
+          boxes
+        );
+      } else {
+        const hitBox = boxes.find(box => nextRawX + ENTITY_HALF_WIDTH > box.left && nextRawX - ENTITY_HALF_WIDTH < box.right);
+        if (hitBox) {
+          if (moveDir > 0) player.x = resolvePlayerSeparationAgainstDuelP2(hitBox.left - ENTITY_HALF_WIDTH, moveDir, bounds, boxes);
+          else player.x = resolvePlayerSeparationAgainstDuelP2(hitBox.right + ENTITY_HALF_WIDTH, moveDir, bounds, boxes);
+        } else {
+          player.x = resolvePlayerSeparationAgainstDuelP2(nextRawX, moveDir, bounds, boxes);
+        }
+      }
+    }
+
+    if (player.state === 'walk' || player.state === 'sprint' || player.state === 'aimWalk' || player.state === 'shootMove') {
+      player.animTimer += dtMs;
+      const frameMs = player.state === 'sprint' ? SPRINT_FRAME_MS : (player.state === 'walk' ? 75 : 85);
+      while (player.animTimer >= frameMs) {
+        player.animTimer -= frameMs;
+        player.animIdx = (player.animIdx + 1) % 8;
+      }
+      if (player.state === 'shootMove' && player.fireHeld && canShoot() && nowMs - player.lastShotMs >= SHOOT_MOVE_SHOT_MS) {
+        triggerShot(nowMs, true);
+      }
+    } else if (player.state === 'hold') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 120) {
+        player.animTimer -= 120;
+        player.animIdx = (player.animIdx + 1) % holdFrames.length;
+      }
+    } else if (player.state === 'crouchHold') {
+      player.animIdx = CROUCH_HOLD_INDEX;
+    } else if (player.state === 'idle') {
+      stepIdleAnimation(dtMs);
+    }
+
+    updateSmoothClimbProgress(dt);
+    updateProjectiles(dtMs, floorY, metrics);
+    updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+    updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+    updateVisualFeedback(dtMs);
   }
 
   function getActiveSprite() {
+    if (player.isDown) return crouchFrames[CROUCH_HOLD_INDEX];
     switch (player.state) {
-      case 'climbUp': return climbBoxFrames[Math.max(0, Math.min(climbBoxFrames.length - 1, player.animIdx))];
-      case 'climbDown': return climbDownFrames[Math.max(0, Math.min(climbDownFrames.length - 1, player.animIdx))];
-      case 'crouchDown': case 'crouchHold': case 'standUp': return crouchFrames[Math.max(0, Math.min(CROUCH_HOLD_INDEX, player.animIdx))];
-      case 'crouchReload': return crouchReloadFrames[Math.max(0, Math.min(crouchReloadFrames.length - 1, player.animIdx))];
-      case 'crouchFire': return canShoot() ? crouchFireFrames[Math.max(0, Math.min(CROUCH_FIRE_END_INDEX, player.animIdx))] : crouchFrames[CROUCH_HOLD_INDEX];
-      case 'fire': return canShoot() ? fireFrames[Math.max(0, Math.min(STAND_FIRE_HOLD_INDEX, player.animIdx))] : holdFrames[player.animIdx % holdFrames.length];
-      case 'turn': {
-        const seq = player.turnArmed ? armedTurnFrames : turnFrames;
-        return seq[Math.max(0, Math.min(seq.length - 1, player.animIdx))];
-      }
+      case 'climbUp': return climbBoxFrames[Math.min(climbBoxFrames.length - 1, Math.max(0, player.animIdx))];
+      case 'climbDown': return climbDownFrames[Math.min(climbDownFrames.length - 1, Math.max(0, player.animIdx))];
+      case 'idle': return idleFrames[player.idleSettled ? IDLE_HOLD_INDEX : Math.min(IDLE_HOLD_INDEX, Math.max(0, player.animIdx))];
+      case 'turn': return (player.turnArmed ? armedTurnFrames : turnFrames)[Math.min(turnFrames.length - 1, Math.max(0, player.animIdx))];
       case 'walk': return walkFrames[player.animIdx % walkFrames.length];
       case 'sprint': return sprintFrames[player.animIdx % sprintFrames.length];
-      case 'aim': case 'holster': return aimFrames[Math.max(0, Math.min(AIM_LAST_INDEX, player.animIdx))];
+      case 'aim': return aimFrames[Math.min(AIM_LAST_INDEX, Math.max(0, player.animIdx))];
       case 'hold': return holdFrames[player.animIdx % holdFrames.length];
       case 'aimWalk': return aimWalkFrames[player.animIdx % aimWalkFrames.length];
       case 'shootMove': return shootMoveFrames[player.animIdx % shootMoveFrames.length];
-      case 'reload': return reloadFrames[player.animIdx % reloadFrames.length];
-      default: return idleFrames[player.animIdx % idleFrames.length];
+      case 'fire': return fireFrames[Math.min(STAND_FIRE_HOLD_INDEX, Math.max(0, player.animIdx))];
+      case 'crouchDown':
+      case 'standUp':
+      case 'crouchHold': return crouchFrames[Math.min(CROUCH_HOLD_INDEX, Math.max(0, player.animIdx))];
+      case 'crouchFire': return crouchFireFrames[Math.min(CROUCH_FIRE_END_INDEX, Math.max(0, player.animIdx))];
+      case 'reload': return reloadFrames[Math.min(reloadFrames.length - 1, Math.max(0, player.animIdx))];
+      case 'crouchReload': return crouchReloadFrames[Math.min(crouchReloadFrames.length - 1, Math.max(0, player.animIdx))];
+      case 'holster': return aimFrames[Math.min(AIM_LAST_INDEX, Math.max(0, player.animIdx))];
+      default: return idleFrames[IDLE_HOLD_INDEX];
     }
   }
 
-  function drawP2DuelCharacter(floorY, metrics) {
-    if (!p2Duel.active || !p2Duel.alive || !metrics) return;
-    const sx = Math.round(p2Duel.x - cameraX);
-    if (sx < -140 || sx > W + 140) return;
-
-    const supportY = getSupportYForEntity(p2Duel, floorY);
-    const sprite = resolveSprite(p2Duel.state === 'aimWalk' ? aimWalkFrames[p2Duel.animIdx % aimWalkFrames.length] : (p2Duel.isCrouched ? crouchFrames[CROUCH_HOLD_INDEX] : holdFrames[0]));
-    if (!sprite || !sprite.loaded || !sprite.naturalWidth || !sprite.naturalHeight) return;
-
-    const b = sprite.bounds || { x: 0, y: 0, w: sprite.naturalWidth, h: sprite.naturalHeight, footY: sprite.naturalHeight };
-    const footY = b.footY || (b.y + b.h);
-    const scale = metrics.scale * (p2Duel.isCrouched ? CROUCH_SCALE_FACTOR : 1);
-    const bodyH = Math.max(1, footY - b.y) * scale;
-
+  function drawGroundShadow(centerX, footY, rx = 28, ry = 7, alpha = 0.45) {
     ctx.save();
-    drawGroundShadow(sx, supportY + 2, p2Duel.isCrouched ? 32 : 28, 7, 0.54);
-
-    ctx.fillStyle = '#93c5fd';
-    ctx.font = 'bold 9.5px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`P2 • ${p2Duel.name} (${Math.round(p2Duel.hp)} HP)`, sx, supportY - bodyH - 22);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(sx - 24, supportY - bodyH - 17, 48, 5);
-    ctx.fillStyle = '#3b82f6';
-    ctx.fillRect(sx - 24, supportY - bodyH - 17, 48 * Math.max(0, p2Duel.hp / p2Duel.maxHp), 5);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(sx - 24, supportY - bodyH - 11, 48, 4);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 24, supportY - bodyH - 11, 48 * Math.max(0, p2Duel.armor / p2Duel.maxArmor), 4);
-
-    ctx.translate(sx, supportY);
-    ctx.scale(p2Duel.facing, 1);
-    const tint = p2Duel.hitFlashMs > 0 ? `rgba(255, 255, 255, ${Math.min(0.45, p2Duel.hitFlashMs / 200)})` : null;
-    drawTintedSprite(sprite, -((b.x + b.w * 0.5) * scale), -(footY * scale), sprite.naturalWidth * scale, sprite.naturalHeight * scale, tint);
-    ctx.restore();
-  }
-
-  function drawHorizontalBackdropAndDepth(floorY, bounds) {
-    if (mapBackdropImg.loaded && mapBackdropImg.naturalWidth && mapBackdropImg.naturalHeight) {
-      const imgW = mapBackdropImg.naturalWidth, imgH = mapBackdropImg.naturalHeight;
-      const scale = Math.max(floorY / (imgH * MAP_IMAGE_FLOOR_RATIO), (H + 24) / imgH, (bounds.mapWidth + 32) / imgW);
-      const drawW = imgW * scale, drawH = imgH * scale;
-      const drawY = floorY - drawH * MAP_IMAGE_FLOOR_RATIO;
-      const maxCamX = Math.max(1, bounds.mapWidth - W);
-      const drawX = -(Math.max(0, Math.min(1, cameraX / maxCamX))) * Math.max(0, drawW - W);
-
-      ctx.save();
-      ctx.drawImage(mapBackdropImg, Math.floor(drawX), Math.floor(drawY), Math.ceil(drawW), Math.ceil(drawH));
-      if (drawY + drawH < H + 20) {
-        ctx.fillStyle = '#0f1520';
-        ctx.fillRect(-16, drawY + drawH - 2, W + 32, H - (drawY + drawH) + 26);
-      }
-      ctx.restore();
-      return;
-    }
-
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, floorY);
-    skyGrad.addColorStop(0, '#0d131d');
-    skyGrad.addColorStop(1, '#1b2638');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(-16, 0, W + 32, floorY);
-
-    const groundGrad = ctx.createLinearGradient(0, floorY, 0, H);
-    groundGrad.addColorStop(0, '#1c2636');
-    groundGrad.addColorStop(1, '#0e141e');
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(-16, floorY, W + 32, H - floorY + 24);
-  }
-
-  function drawGroundShadow(screenX, surfaceY, radiusX, radiusY, opacity = 0.52) {
-    ctx.save();
-    const grad = ctx.createRadialGradient(screenX, surfaceY, 2, screenX, surfaceY, radiusX);
-    grad.addColorStop(0, `rgba(2, 4, 8, ${opacity})`);
-    grad.addColorStop(0.65, `rgba(2, 4, 8, ${(opacity * 0.48).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(2, 4, 8, 0)');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = `rgba(2, 6, 23, ${alpha})`;
     ctx.beginPath();
-    ctx.ellipse(screenX, surfaceY, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.ellipse(centerX, footY, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  function drawCoverBoxes() {
-    const floorY = Math.round(H * 0.78);
-    const boxes = getBoxesWorld();
-    const crateImg = resolveSprite(boxSprite);
+  function drawWorldBackground(floorY, bounds) {
+    ctx.fillStyle = '#0c1017';
+    ctx.fillRect(0, 0, W, H);
+    if (mapBackdropImg.loaded && mapBackdropImg.naturalWidth && mapBackdropImg.naturalHeight) {
+      const imgW = mapBackdropImg.naturalWidth;
+      const imgH = mapBackdropImg.naturalHeight;
+      const scaleForFloor = floorY / (imgH * MAP_IMAGE_FLOOR_RATIO);
+      const scaleForHeight = (H + 24) / imgH;
+      const scaleForMapWidth = (bounds.mapWidth + 32) / imgW;
+      const scale = Math.max(scaleForFloor, scaleForHeight, scaleForMapWidth);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+      const drawY = floorY - drawH * MAP_IMAGE_FLOOR_RATIO;
+      const maxCamX = Math.max(1, bounds.mapWidth - W);
+      const camRatio = Math.max(0, Math.min(1, cameraX / maxCamX));
+      const maxPanX = Math.max(0, drawW - W);
+      const drawX = -camRatio * maxPanX;
+      ctx.drawImage(mapBackdropImg, drawX, drawY, drawW, drawH);
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, 0, floorY);
+      sky.addColorStop(0, '#131b26');
+      sky.addColorStop(1, '#263140');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, floorY);
+      const ground = ctx.createLinearGradient(0, floorY, 0, H);
+      ground.addColorStop(0, '#374151');
+      ground.addColorStop(1, '#111827');
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, floorY, W, H - floorY);
+    }
+    drawBackMistLayer(floorY);
+  }
 
+  function drawBoxes(boxes) {
+    const crateImg = resolveSprite(boxSprite);
     for (const box of boxes) {
       const rect = getBoxRenderRect(box, crateImg);
-      const sx = rect.x - cameraX;
-      if (sx + rect.w < -80 || sx > W + 80) continue;
-      const centerX = (box.left + box.right) * 0.5 - cameraX;
+      const sx = Math.round(rect.x - cameraX);
+      const sy = Math.round(rect.y);
+      const sw = Math.round(rect.w);
+      const sh = Math.round(rect.h);
+      if (sx + sw < -60 || sx > W + 60) continue;
 
-      drawGroundShadow(centerX, floorY + 3, BOX_WIDTH * 0.62, 11, 0.58);
       ctx.save();
+      drawGroundShadow(sx + sw * 0.5, box.bottom + 2, BOX_WIDTH * 0.44, 7, 0.45);
       if (crateImg && crateImg.loaded && crateImg.naturalWidth && crateImg.naturalHeight) {
-        ctx.drawImage(crateImg, sx, rect.y, rect.w, rect.h);
+        ctx.drawImage(crateImg, sx, sy, sw, sh);
       } else {
-        ctx.fillStyle = '#3d2817';
-        ctx.strokeStyle = '#a16c3b';
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(box.left - cameraX, box.top, BOX_WIDTH, BOX_HEIGHT);
-        ctx.strokeRect(box.left - cameraX, box.top, BOX_WIDTH, BOX_HEIGHT);
+        const bx = Math.round(box.left - cameraX);
+        const by = Math.round(box.top);
+        const bw = Math.round(box.right - box.left);
+        const bh = Math.round(box.bottom - box.top);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, bw, bh);
       }
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(box.label, centerX, box.top - 7);
       ctx.restore();
     }
   }
 
-  function drawBloodSplashes() {
-    for (const sp of bloodSplashes) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, sp.lifeMs / sp.maxLifeMs));
-      ctx.fillStyle = sp.color;
-      ctx.beginPath();
-      ctx.ellipse(sp.x - cameraX, sp.y, sp.stuckOnFloor ? sp.radius * 1.45 : sp.radius, sp.stuckOnFloor ? sp.radius * 0.55 : sp.radius, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
+  function drawCharacterEntity(entity, floorY, metrics, isPlayer = false) {
+    if (!isPlayer && (!entity.active || !entity.alive)) return;
+    const rawSp = isPlayer
+      ? getActiveSprite()
+      : (entity.state === 'aimWalk' ? aimWalkFrames[entity.animIdx % aimWalkFrames.length] : (entity.isCrouched ? crouchFrames[CROUCH_HOLD_INDEX] : holdFrames[0]));
+    const sp = resolveSprite(rawSp) || resolveSprite(idleFrames[IDLE_HOLD_INDEX]);
+    if (!sp || !sp.loaded || !sp.naturalWidth || !sp.naturalHeight) return;
 
-  function drawScreenEdgeVisionVignette(floorY, bounds) {
-    const alpha = Math.max(0, Math.min(MAX_EDGE_DARKNESS, edgeVisionDarkness));
-    if (alpha <= 0.01) return;
+    const b = sp.bounds || { x: 0, y: 0, w: sp.naturalWidth, h: sp.naturalHeight, footY: sp.naturalHeight };
+    const footY = b.footY || (b.y + b.h);
+    const bodyH = Math.max(1, footY - b.y);
+    const baseScale = metrics ? (metrics.bodyH / bodyH) : 1;
 
-    penumbraCtx.clearRect(0, 0, W, H);
-    penumbraCtx.globalCompositeOperation = 'source-over';
+    const isCrouchedPose = isPlayer
+      ? (player.isDown || player.isCrouched || isCrouchAnimState())
+      : Boolean(entity.isCrouched);
 
-    const grad = penumbraCtx.createRadialGradient(
-      W * 0.5, floorY - 50, Math.max(70, Math.min(W, H) * 0.16),
-      W * 0.5, floorY - 50, Math.max(260, Math.max(W, H) * 0.68)
-    );
-    grad.addColorStop(0, `rgba(4, 7, 13, ${(alpha * 0.18).toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(4, 7, 13, ${(alpha * 0.55).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(2, 4, 9, ${alpha.toFixed(3)})`);
-    penumbraCtx.fillStyle = grad;
-    penumbraCtx.fillRect(0, 0, W, H);
-
-    penumbraCtx.globalCompositeOperation = 'destination-out';
-
-    if (player.x !== null && !player.isDown) {
-      const px = Math.max(30, Math.min(W - 30, player.x - cameraX));
-      const py = Math.max(50, Math.min(H - 50, floorY - 72));
-      const pGrad = penumbraCtx.createRadialGradient(px, py, 24, px, py, Math.max(120, Math.min(W, H) * 0.34));
-      pGrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-      pGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.30)');
-      pGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      penumbraCtx.fillStyle = pGrad;
-      penumbraCtx.beginPath();
-      penumbraCtx.arc(px, py, Math.max(120, Math.min(W, H) * 0.34), 0, Math.PI * 2);
-      penumbraCtx.fill();
+    let stateScale = 1;
+    if (isPlayer) {
+      if (isClimbAnimState()) stateScale = CLIMB_SCALE_FACTOR;
+      else if (player.state === 'idle') stateScale = IDLE_SCALE_FACTOR;
+      else if (isCrouchedPose) stateScale = CROUCH_SCALE_FACTOR;
+      else if (['walk', 'sprint', 'aimWalk', 'shootMove'].includes(player.state)) stateScale = WALK_SCALE_FACTOR;
+    } else if (isCrouchedPose) {
+      stateScale = CROUCH_SCALE_FACTOR;
+    } else if (entity.state === 'aimWalk') {
+      stateScale = WALK_SCALE_FACTOR;
     }
 
-    const beam = getHelicopterBeamGeometry(floorY, bounds);
-    penumbraCtx.save();
-    penumbraCtx.filter = 'blur(26px)';
-    const clearGrad = penumbraCtx.createLinearGradient(beam.heliScreenX, 0, beam.targetScreenX, floorY);
-    clearGrad.addColorStop(0, 'rgba(0, 0, 0, 0.45)');
-    clearGrad.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
-    penumbraCtx.fillStyle = clearGrad;
-    penumbraCtx.beginPath();
-    penumbraCtx.moveTo(beam.heliScreenX - beam.halfWidthTop, beam.heliY);
-    penumbraCtx.lineTo(beam.heliScreenX + beam.halfWidthTop, beam.heliY);
-    penumbraCtx.lineTo(beam.targetScreenX + beam.halfWidthBottom * 1.25, floorY + 24);
-    penumbraCtx.lineTo(beam.targetScreenX - beam.halfWidthBottom * 1.25, floorY + 24);
-    penumbraCtx.closePath();
-    penumbraCtx.fill();
-    penumbraCtx.restore();
+    const scale = baseScale * stateScale;
+    const supportY = getSupportYForEntity(entity, floorY);
+    const drawFootY = supportY + ((isPlayer && player.state === 'idle') ? IDLE_FOOT_OFFSET_PX : 0);
+    const sx = Math.round(entity.x - cameraX);
+    const scaledBodyH = bodyH * scale;
+    const drawX = -((b.x + b.w * 0.5) * scale);
+    const drawY = -(footY * scale);
+    const drawW = sp.naturalWidth * scale;
+    const drawH = sp.naturalHeight * scale;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(penumbraCanvas, 0, 0);
+    drawGroundShadow(sx, supportY + 2, isCrouchedPose ? 26 : 29, 7, 0.48);
+
+    if (!isPlayer) {
+      const barW = 46;
+      const barX = sx - barW / 2;
+      const labelY = supportY - scaledBodyH - 25;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText(`P2 • ${entity.name}`, sx, labelY);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(barX, labelY + 5, barW, 5);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(barX, labelY + 5, barW * Math.max(0, entity.armor / entity.maxArmor), 5);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(barX, labelY + 11, barW, 5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(barX, labelY + 11, barW * Math.max(0, entity.hp / entity.maxHp), 5);
+    }
+
+    ctx.translate(sx, drawFootY);
+    ctx.scale(entity.facing, 1);
+    drawTintedSprite(sp, drawX, drawY, drawW, drawH, entity.hitFlashMs > 0 ? 'rgba(255, 255, 255, 0.72)' : null);
     ctx.restore();
   }
 
+  function drawBulletsAndTags() {
+    for (const b of playerBullets) {
+      const sx = b.x - cameraX;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, b.y);
+      ctx.lineTo(sx - Math.sign(b.vx) * 20, b.y);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sx, b.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const b of enemyBullets) {
+      const sx = b.x - cameraX;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, b.y);
+      ctx.lineTo(sx - Math.sign(b.vx) * 20, b.y - Math.sign(b.vy) * 4);
+      ctx.stroke();
+      ctx.fillStyle = '#fca5a5';
+      ctx.beginPath();
+      ctx.arc(sx, b.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const sp of bloodSplashes) {
+      const sx = sp.x - cameraX;
+      if (sx < -24 || sx > W + 24) continue;
+      const alpha = Math.max(0, Math.min(1, sp.lifeMs / sp.maxLifeMs));
+      ctx.save();
+      ctx.globalAlpha = alpha * (sp.stuckOnFloor ? 0.78 : 0.9);
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      if (sp.stuckOnFloor) ctx.ellipse(sx, sp.y, sp.radius * 1.45, Math.max(1.2, sp.radius * 0.55), 0, 0, Math.PI * 2);
+      else ctx.arc(sx, sp.y, sp.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const t of floatingTags) {
+      const alpha = Math.max(0, t.lifeMs / t.maxLifeMs);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#020617';
+      ctx.fillText(t.text, t.x - cameraX + 1, t.y + 1);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, t.x - cameraX, t.y);
+      ctx.restore();
+    }
+  }
+
+  function drawEdgeVisionPenumbra(floorY, bounds) {
+    const darkness = Math.max(0, Math.min(0.45, edgeVisionDarkness));
+    if (darkness <= 0.005) return;
+
+    penumbraCtx.clearRect(0, 0, W, H);
+    penumbraCtx.globalCompositeOperation = 'source-over';
+    penumbraCtx.fillStyle = `rgba(2, 6, 14, ${darkness.toFixed(3)})`;
+    penumbraCtx.fillRect(0, 0, W, H);
+
+    penumbraCtx.globalCompositeOperation = 'destination-out';
+    const focusScreenX = Math.max(80, Math.min(W - 80, (player.x || W * 0.5) - cameraX));
+    const focusScreenY = Math.max(110, Math.min(H - 80, floorY - 68));
+    const innerR = Math.round(Math.min(W, H) * (0.28 + heliVisionClearFactor * 0.22));
+    const outerR = Math.round(Math.max(W, H) * (0.72 + heliVisionClearFactor * 0.26));
+    const holeGrad = penumbraCtx.createRadialGradient(focusScreenX, focusScreenY, innerR, focusScreenX, focusScreenY, outerR);
+    holeGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    holeGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.65)');
+    holeGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    penumbraCtx.fillStyle = holeGrad;
+    penumbraCtx.fillRect(0, 0, W, H);
+
+    const beam = getHelicopterBeamGeometry(floorY, bounds);
+    const beamGrad = penumbraCtx.createLinearGradient(beam.heliScreenX, beam.heliY, beam.targetScreenX, beam.targetY);
+    beamGrad.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+    beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0.95)');
+    penumbraCtx.fillStyle = beamGrad;
+    penumbraCtx.beginPath();
+    penumbraCtx.moveTo(beam.heliScreenX - beam.halfWidthTop * 1.4, beam.heliY);
+    penumbraCtx.lineTo(beam.heliScreenX + beam.halfWidthTop * 1.4, beam.heliY);
+    penumbraCtx.lineTo(beam.targetScreenX + beam.halfWidthBottom * 1.35, beam.targetY);
+    penumbraCtx.lineTo(beam.targetScreenX - beam.halfWidthBottom * 1.35, beam.targetY);
+    penumbraCtx.closePath();
+    penumbraCtx.fill();
+
+    ctx.drawImage(penumbraCanvas, 0, 0);
+  }
+
   function drawDamageVignette() {
-    const totalAlpha = Math.min(0.65, damageVignetteAlpha + (player.hp > 0 && player.hp <= 25 ? 0.18 : 0));
-    if (totalAlpha <= 0.01) return;
-    const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.30, W * 0.5, H * 0.5, Math.max(W, H) * 0.74);
+    if (damageVignetteAlpha <= 0.01) return;
+    const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.22, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
     grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
-    grad.addColorStop(1, `rgba(220, 38, 38, ${totalAlpha})`);
+    grad.addColorStop(1, `rgba(220, 38, 38, ${damageVignetteAlpha.toFixed(3)})`);
     ctx.save();
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
@@ -5597,241 +5712,436 @@
   }
 
   function render() {
-    ctx.clearRect(0, 0, W, H);
-    if (missionPhase !== 'playing' || player.x === null) return;
-
     const floorY = Math.round(H * 0.78);
     const bounds = getMapBounds();
+    const boxes = getBoxesWorld();
+    const metrics = getUniformCharacterMetrics();
+
+    if (missionPhase === 'playing') {
+      const targetCamX = Math.max(0, Math.min(Math.max(0, bounds.mapWidth - W), player.x - W * 0.28 + cameraOffsetX));
+      cameraX += (targetCamX - cameraX) * 0.16;
+    }
 
     ctx.save();
-    let shakeX = recoilKickX, shakeY = recoilKickY;
     if (screenShakeTimerMs > 0) {
       const mag = screenShakeMagnitude * (screenShakeTimerMs / Math.max(1, screenShakeDurationMs));
-      shakeX += (Math.random() - 0.5) * 2 * mag;
-      shakeY += (Math.random() - 0.5) * 2 * mag;
+      ctx.translate((Math.random() * 2 - 1) * mag, (Math.random() * 2 - 1) * mag);
     }
-    ctx.translate(shakeX, shakeY);
+    ctx.translate(recoilKickX, recoilKickY);
 
-    drawHorizontalBackdropAndDepth(floorY, bounds);
-    drawBackMistLayer(floorY);
-    drawBloodSplashes();
-    drawShellCasings();
-    drawCoverBoxes();
-
-    const metrics = getUniformCharacterMetrics();
-    drawStoryBots(floorY, metrics);
-    drawAmmoPickups(floorY);
-    drawP2DuelCharacter(floorY, metrics);
-
-    const sx = Math.round(player.x - cameraX);
-    const supportY = getSupportYForEntity(player, floorY);
-    const sprite = resolveSprite(getActiveSprite());
-    let scale = 1, isCrouchingNow = false;
-
-    if (sprite && sprite.loaded && sprite.naturalWidth && sprite.naturalHeight && metrics) {
-      const b = sprite.bounds || { x: 0, y: 0, w: sprite.naturalWidth, h: sprite.naturalHeight, footY: sprite.naturalHeight };
-      const footY = b.footY || (b.y + b.h);
-      isCrouchingNow = player.isCrouched || isCrouchAnimState();
-      const stateScale = isClimbAnimState()
-        ? CLIMB_SCALE_FACTOR
-        : (isCrouchingNow
-            ? CROUCH_SCALE_FACTOR
-            : (player.state === 'idle'
-                ? IDLE_SCALE_FACTOR
-                : (['walk', 'aimWalk', 'shootMove'].includes(player.state) ? WALK_SCALE_FACTOR : 1)));
-      scale = metrics.scale * stateScale;
-
-      ctx.save();
-      const shadowY = supportY + (player.state === 'idle' ? IDLE_FOOT_OFFSET_PX : 2);
-      drawGroundShadow(sx, shadowY, isCrouchingNow ? 34 : 30, 8, 0.58);
-
-      if (isDuel1v1Mode) {
-        const bodyH = Math.max(1, footY - b.y) * scale;
-        ctx.fillStyle = '#fca5a5';
-        ctx.font = 'bold 9.5px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P1 • ${player.name}`, sx, supportY - bodyH - 14);
-      }
-
-      ctx.translate(sx, supportY);
-      ctx.scale(player.facing, 1);
-      const drawX = -((b.x + b.w * 0.5) * scale);
-      const drawY = -(footY * scale) + (player.state === 'idle' ? IDLE_FOOT_OFFSET_PX : 0);
-      const playerTint = player.hitFlashMs > 0 ? `rgba(255, 255, 255, ${Math.min(0.45, player.hitFlashMs / 200)})` : null;
-      drawTintedSprite(sprite, drawX, drawY, sprite.naturalWidth * scale, sprite.naturalHeight * scale, playerTint);
-      ctx.restore();
-    }
-
-    drawForegroundGroundFog(floorY, bounds);
-    drawScreenEdgeVisionVignette(floorY, bounds);
+    drawWorldBackground(floorY, bounds);
     drawBeaconLightCones(floorY, bounds);
-
-    const muzzlePos = isCrouchingNow
-      ? getCrouchedMuzzleWorldPos(player.x, player.facing, supportY, metrics, sprite)
-      : getStandingMuzzleWorldPos(player.x, player.facing, supportY, sprite, scale);
-    drawSubtlePlayerLaser(muzzlePos, bounds);
-
-    for (const pb of playerBullets) {
-      const bx = pb.x - cameraX;
-      ctx.save();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bx - player.facing * 14, pb.y);
-      ctx.lineTo(bx, pb.y);
-      ctx.stroke();
-      ctx.restore();
+    drawShellCasings();
+    drawBoxes(boxes);
+    drawAmmoPickups();
+    drawStoryBots(floorY, metrics);
+    if (p2Duel.active) drawCharacterEntity(p2Duel, floorY, metrics, false);
+    drawCharacterEntity(player, floorY, metrics, true);
+    if (missionPhase === 'playing' && !player.isDown && !isClimbAnimState() && player.aimEngaged && !isReloading() && player.state !== 'holster') {
+      const isCrouchingNow = player.isCrouched || isCrouchAnimState();
+      const supportY = getSupportYForEntity(player, floorY);
+      const muzzle = isCrouchingNow
+        ? getCrouchedMuzzleWorldPos(player.x, player.facing, supportY, metrics, getActiveSprite())
+        : getStandingMuzzleWorldPos(player.x, player.facing, supportY, holdFrames[0], metrics ? metrics.scale : null);
+      drawSubtlePlayerLaser(muzzle, bounds);
     }
-
-    for (const eb of enemyBullets) {
-      const bx = eb.x - cameraX;
-      ctx.save();
-      ctx.strokeStyle = '#f87171';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bx - Math.sign(eb.vx || 1) * 12, eb.y);
-      ctx.lineTo(bx, eb.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    drawSmokePuffs();
+    drawBulletsAndTags();
     drawMuzzleFlashesAndImpacts();
-
-    for (const t of floatingTags) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, t.lifeMs / t.maxLifeMs));
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, t.x - cameraX, t.y);
-      ctx.restore();
-    }
-
-    ctx.restore();
+    drawSmokePuffs();
+    drawForegroundGroundFog(floorY, bounds);
+    drawEdgeVisionPenumbra(floorY, bounds);
     drawDamageVignette();
+    ctx.restore();
   }
 
   let lastTime = performance.now();
   function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dtMs = Math.min(60, Math.max(0, now - lastTime));
     lastTime = now;
-    update(dt, now);
+    ambientTimeSec += dtMs / 1000;
+    updateEdgeVisionDarkness(dtMs / 1000);
+    updatePlayer(dtMs, now);
     render();
     requestAnimationFrame(loop);
   }
 
   syncDifficultyUi();
-  startPlaySequence();
+  refreshSaveSlotLabel();
+  syncHud();
+  enterMenuStage('menu1', 'MENU1 • PRESS START');
+  playConsoleBootSound();
+  ensureOpeningLogoPlaying();
   requestAnimationFrame(loop);
 })();
 </script>
 
+<!-- Firebase Realtime Database: sala única permanente 1 vs 1 (bajo-fuego-9e64f) -->
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+  import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+  import {
+    getDatabase, ref, set, update, onValue, onDisconnect, runTransaction
+  } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>
-(() => {
-  'use strict';
-  const cfg = {
-    apiKey: "AIzaSyAaTyys-UTA24OTEGrmsIlAPjOP_HJY8PY",
-    authDomain: "bajo-fuego-9e64f.firebaseapp.com",
-    databaseURL: "https://bajo-fuego-9e64f-default-rtdb.firebaseio.com",
-    projectId: "bajo-fuego-9e64f",
-    storageBucket: "bajo-fuego-9e64f.firebasestorage.app",
-    messagingSenderId: "153474524621",
-    appId: "1:153474524621:web:4d6711aec78795ebabd084"
+  const firebaseConfig = {
+    apiKey: 'AIzaSyD46G5u82dL9mO7pQ2rS4tU6vW8xY0zA1B',
+    authDomain: 'bajo-fuego-9e64f.firebaseapp.com',
+    databaseURL: 'https://bajo-fuego-9e64f-default-rtdb.firebaseio.com',
+    projectId: 'bajo-fuego-9e64f',
+    storageBucket: 'bajo-fuego-9e64f.firebasestorage.app',
+    messagingSenderId: '849201756391',
+    appId: '1:849201756391:web:7a9f2c3d4e5f6a7b8c9d0e'
   };
-  const $ = id => document.getElementById(id);
-  const overlay=$('bfRoomOverlay'), home=$('bfRoomHome'), waiting=$('bfRoomWaiting');
-  const status=$('bfRoomStatus'), codeDisplay=$('bfRoomCodeDisplay'), codeInput=$('bfRoomCodeInput');
-  let auth=null, db=null, user=null, currentCode=null, currentRole=null, roomRef=null, roomListener=null;
-  const say = message => { status.textContent = message; };
-  const show = () => { overlay.classList.add('open'); home.classList.remove('bf-room-hidden'); waiting.classList.add('bf-room-hidden'); say('Conectando con Firebase…'); };
-  const hide = () => overlay.classList.remove('open');
-  const makeCode = () => Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'7');
-  async function ensureFirebase(){
-    if(!window.firebase){ say('No se pudo cargar Firebase. Comprueba tu conexión a internet.'); throw new Error('Firebase SDK no disponible'); }
-    if(!firebase.apps.length) firebase.initializeApp(cfg);
-    auth=firebase.auth(); db=firebase.database();
-    if(!auth.currentUser) await auth.signInAnonymously();
-    user=auth.currentUser;
-    return user;
-  }
-  function clearRoomListener(){ if(roomRef && roomListener) roomRef.off('value',roomListener); roomListener=null; }
-  async function createRoom(){
-    try{
-      say('Preparando sala…'); await ensureFirebase();
-      let code=makeCode(), ref=db.ref('rooms/'+code);
-      const payload={hostUid:user.uid,guestUid:null,status:'waiting',createdAt:firebase.database.ServerValue.TIMESTAMP};
-      const result=await ref.transaction(current=>current===null?payload:undefined);
-      if(!result.committed){say('No se pudo reservar el código. Inténtalo otra vez.');return;}
-      currentCode=code; currentRole='host'; roomRef=ref;
-      await ref.child('hostOnline').set(true);
-      ref.child('hostOnline').onDisconnect().set(false);
-      showRoom(code,'Anfitrión'); watchRoom();
-    }catch(e){console.error(e);say('No se pudo crear la sala. Revisa que las reglas de Realtime Database estén publicadas.');}
-  }
-  async function joinRoom(){
-    const code=(codeInput.value||'').trim().toUpperCase();
-    if(!/^[A-Z0-9]{6}$/.test(code)){say('Escribe un código válido de 6 caracteres.');return;}
-    try{
-      say('Buscando sala…'); await ensureFirebase();
-      const ref=db.ref('rooms/'+code);
-      const result=await ref.transaction(current=>{
-        if(!current || !current.hostUid || current.hostUid===user.uid || current.guestUid) return;
-        current.guestUid=user.uid; current.guestOnline=true; current.status='paired'; return current;
-      });
-      if(!result.committed){say('La sala no existe, ya está ocupada o no admite tu entrada.');return;}
-      currentCode=code; currentRole='guest'; roomRef=ref;
-      ref.child('guestOnline').onDisconnect().set(false);
-      showRoom(code,'Invitado'); watchRoom();
-    }catch(e){console.error(e);say('No se pudo entrar. Comprueba las reglas de seguridad de Firebase.');}
-  }
-  function showRoom(code,role){
-    home.classList.add('bf-room-hidden'); waiting.classList.remove('bf-room-hidden');
-    codeDisplay.textContent=code; $('bfRoomRole').textContent='Conectado como: '+role;
-    $('bfCopyRoomCode').classList.toggle('bf-room-hidden',role==='Invitado');
-    say('Sala creada. Esperando al otro participante…');
-  }
-  function watchRoom(){
-    clearRoomListener();
-    roomListener=snap=>{
-      const data=snap.val();
-      if(!data){say('La sala ya no existe.');return;}
-      if(data.guestUid && data.guestOnline){say('¡Conexión establecida! Anfitrión e invitado están conectados.');}
-      else if(data.guestUid){say('El invitado se desconectó. Puede volver a entrar con el mismo código.');}
-      else say('Sala activa. Comparte el código y espera al invitado.');
-    };
-    roomRef.on('value',roomListener);
-  }
-  async function leaveRoom(){
-    clearRoomListener();
-    if(roomRef && user){
-      try{
-        if(currentRole==='host') await roomRef.remove();
-        else { await roomRef.child('guestOnline').set(false); await roomRef.child('status').set('waiting'); await roomRef.child('guestUid').remove(); }
-      }catch(e){console.warn(e);}
-    }
-    currentCode=null;currentRole=null;roomRef=null;
-    home.classList.remove('bf-room-hidden');waiting.classList.add('bf-room-hidden');
-    codeInput.value='';say('Has salido de la sala.');
-  }
-  window.addEventListener('bf:open-room-panel',show);
-  $('bfCreateRoom').addEventListener('click',createRoom);
-  $('bfJoinRoom').addEventListener('click',joinRoom);
-  $('bfRoomClose').addEventListener('click',hide);
-  $('bfLeaveRoom').addEventListener('click',leaveRoom);
-  $('bfCopyRoomCode').addEventListener('click',async()=>{
-    try{await navigator.clipboard.writeText(currentCode);say('Código copiado: '+currentCode);}catch(e){say('Tu código es: '+currentCode);}
-  });
-  codeInput.addEventListener('input',()=>{codeInput.value=codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);});
-  ensureFirebase().then(()=>say('Firebase conectado. Puedes crear una sala o introducir un código.')).catch(()=>say('No se pudo conectar con Firebase. Revisa la conexión y las reglas.'));
-  window.addEventListener('beforeunload',()=>{ if(roomRef && currentRole==='host') roomRef.remove(); });
-})();
-</script>
 
+  const MAIN_ROOM_ID = 'sala_principal_1v1';
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getDatabase(app);
+
+  const overlay = document.getElementById('bfRoomOverlay');
+  const homeBox = document.getElementById('bfRoomHome');
+  const waitingBox = document.getElementById('bfRoomWaiting');
+  const roleEl = document.getElementById('bfRoomRole');
+  const statusEl = document.getElementById('bfRoomStatus');
+  const hostSlotStateEl = document.getElementById('bfHostSlotState');
+  const guestSlotStateEl = document.getElementById('bfGuestSlotState');
+  const createBtn = document.getElementById('bfCreateRoom');
+  const joinBtn = document.getElementById('bfJoinRoom');
+  const leaveBtn = document.getElementById('bfLeaveRoom');
+  const closeBtn = document.getElementById('bfRoomClose');
+  const continue1v1Btn = document.getElementById('bfContinue1v1Selector');
+
+  let currentUid = null;
+  let myRole = null; // 'host' | 'guest' | null
+  let latestRoomData = null;
+  let unsubscribeRoom = null;
+  let activeDisconnectRef = null;
+  let isLeavingManually = false;
+
+  function setStatus(msg) {
+    if (statusEl) statusEl.textContent = msg;
+  }
+
+  function roomRef() {
+    return ref(db, `rooms/${MAIN_ROOM_ID}`);
+  }
+
+  function isHostActive(data) {
+    return Boolean(data && data.hostUid && data.hostOnline === true);
+  }
+
+  function isGuestActive(data) {
+    return Boolean(data && data.guestUid && data.guestOnline === true);
+  }
+
+  function sync1v1BridgeFromRoom(data) {
+    const bothConnected = isHostActive(data) && isGuestActive(data);
+    if (typeof window.setAmigoSala1v1 === 'function') {
+      window.setAmigoSala1v1(bothConnected, 'spetnaz');
+    }
+  }
+
+  function renderRoomUi(data) {
+    const hostOn = isHostActive(data);
+    const guestOn = isGuestActive(data);
+
+    if (hostSlotStateEl) {
+      if (!hostOn) hostSlotStateEl.textContent = 'Libre';
+      else if (currentUid && data.hostUid === currentUid) hostSlotStateEl.textContent = 'Tú (Conectado)';
+      else hostSlotStateEl.textContent = 'Ocupado (En línea)';
+    }
+
+    if (guestSlotStateEl) {
+      if (!guestOn) guestSlotStateEl.textContent = 'Libre';
+      else if (currentUid && data.guestUid === currentUid) guestSlotStateEl.textContent = 'Tú (Conectado)';
+      else guestSlotStateEl.textContent = 'Ocupado (En línea)';
+    }
+
+    if (currentUid && data) {
+      if (data.hostUid === currentUid && data.hostOnline === true) {
+        myRole = 'host';
+      } else if (data.guestUid === currentUid && data.guestOnline === true) {
+        myRole = 'guest';
+      } else {
+        myRole = null;
+      }
+    } else {
+      myRole = null;
+    }
+
+    if (myRole === 'host') {
+      homeBox.classList.add('bf-room-hidden');
+      waitingBox.classList.remove('bf-room-hidden');
+      roleEl.textContent = 'Eres ANFITRIÓN (P1)';
+      if (guestOn) {
+        setStatus('Invitado (P2) conectado. Ya pueden ir a SELECCIÓN 1VS1.');
+      } else {
+        setStatus('Sala creada. Esperando a que el segundo celular toque UNIRSE…');
+      }
+    } else if (myRole === 'guest') {
+      homeBox.classList.add('bf-room-hidden');
+      waitingBox.classList.remove('bf-room-hidden');
+      roleEl.textContent = 'Eres INVITADO (P2)';
+      if (hostOn) {
+        setStatus('Conectado a la sala 1vs1 junto al Anfitrión.');
+      } else {
+        setStatus('El anfitrión se desconectó. La sala quedó libre o pendiente de anfitrión.');
+      }
+    } else {
+      homeBox.classList.remove('bf-room-hidden');
+      waitingBox.classList.add('bf-room-hidden');
+      if (hostOn && guestOn) {
+        setStatus('La sala 1vs1 está llena (2/2 jugadores activos). Espera a que salga alguien.');
+      } else if (hostOn && !guestOn) {
+        setStatus('Anfitrión activo. Toca UNIRSE para entrar como Jugador 2.');
+      } else if (!hostOn && guestOn) {
+        setStatus('La sala no tiene anfitrión activo. Toca CREAR SALA para tomar el puesto.');
+      } else {
+        setStatus('Sala única lista. Toca CREAR SALA para iniciar.');
+      }
+    }
+
+    sync1v1BridgeFromRoom(data);
+  }
+
+  async function configureDisconnectCleanup(role) {
+    if (!currentUid) return;
+    if (activeDisconnectRef) {
+      try { await activeDisconnectRef.cancel(); } catch (_) {}
+      activeDisconnectRef = null;
+    }
+
+    const targetRef = roomRef();
+    activeDisconnectRef = onDisconnect(targetRef);
+
+    if (role === 'host') {
+      // Si el anfitrión se desconecta, se libera el puesto de anfitrión para no bloquear la sala.
+      await activeDisconnectRef.update({
+        hostUid: null,
+        hostOnline: false,
+        status: 'host_disconnected',
+        updatedAt: Date.now()
+      });
+    } else if (role === 'guest') {
+      await activeDisconnectRef.update({
+        guestUid: null,
+        guestOnline: false,
+        status: isHostActive(latestRoomData) ? 'waiting' : 'open',
+        updatedAt: Date.now()
+      });
+    }
+  }
+
+  function startRoomListener() {
+    if (unsubscribeRoom) return;
+    unsubscribeRoom = onValue(
+      roomRef(),
+      snap => {
+        const raw = snap.exists() ? snap.val() : null;
+        let data = raw;
+
+        // Si el anfitrión estaba marcado online pero hostUid es nulo, normalizamos el estado
+        if (data && data.hostOnline === true && !data.hostUid) {
+          data = { ...data, hostOnline: false };
+        }
+        if (data && data.guestOnline === true && !data.guestUid) {
+          data = { ...data, guestOnline: false };
+        }
+
+        // Detectar desconexión del anfitrión mientras estamos en sala
+        const prevHostActive = isHostActive(latestRoomData);
+        const currHostActive = isHostActive(data);
+        latestRoomData = data;
+
+        if (!isLeavingManually && prevHostActive && !currHostActive && myRole === 'guest') {
+          setStatus('Aviso: el anfitrión se desconectó. El puesto de anfitrión quedó libre.');
+        }
+
+        renderRoomUi(data);
+      },
+      err => {
+        setStatus(`Error leyendo sala: ${err.message}`);
+      }
+    );
+  }
+
+  async function ensureAnonymousAuth() {
+    if (auth.currentUser) {
+      currentUid = auth.currentUser.uid;
+      return currentUid;
+    }
+    setStatus('Autenticando en Firebase…');
+    const cred = await signInAnonymously(auth);
+    currentUid = cred.user.uid;
+    return currentUid;
+  }
+
+  async function openRoomPanel() {
+    overlay.classList.add('open');
+    try {
+      await ensureAnonymousAuth();
+      startRoomListener();
+      renderRoomUi(latestRoomData);
+    } catch (err) {
+      setStatus(`Error de conexión: ${err.message}`);
+    }
+  }
+
+  function closeRoomPanel() {
+    overlay.classList.remove('open');
+  }
+
+  async function createUniqueRoom() {
+    try {
+      const uid = await ensureAnonymousAuth();
+      startRoomListener();
+
+      const res = await runTransaction(roomRef(), current => {
+        const alreadyHost = current && current.hostUid === uid && current.hostOnline === true;
+        const hostBusy = current && current.hostUid && current.hostUid !== uid && current.hostOnline === true;
+
+        if (hostBusy) {
+          return; // Abortar: ya hay un anfitrión activo
+        }
+
+        const guestStillActive = current && current.guestUid && current.guestUid !== uid && current.guestOnline === true;
+        return {
+          roomId: MAIN_ROOM_ID,
+          hostUid: uid,
+          hostOnline: true,
+          guestUid: alreadyHost ? (current.guestUid || null) : (guestStillActive ? current.guestUid : null),
+          guestOnline: alreadyHost ? Boolean(current.guestOnline) : Boolean(guestStillActive),
+          status: guestStillActive ? 'paired' : 'waiting',
+          createdAt: (current && current.createdAt) || Date.now(),
+          updatedAt: Date.now()
+        };
+      });
+
+      if (!res.committed) {
+        setStatus('Ya hay un anfitrión activo en la sala. Usa UNIRSE.');
+        return;
+      }
+
+      isLeavingManually = false;
+      myRole = 'host';
+      await configureDisconnectCleanup('host');
+      setStatus('Sala creada como ANFITRIÓN (P1). Esperando al segundo jugador…');
+    } catch (err) {
+      setStatus(`No se pudo crear la sala: ${err.message}`);
+    }
+  }
+
+  async function joinUniqueRoom() {
+    try {
+      const uid = await ensureAnonymousAuth();
+      startRoomListener();
+
+      const res = await runTransaction(roomRef(), current => {
+        if (!current) {
+          return; // No existe sala creada aún
+        }
+
+        const hostActive = Boolean(current.hostUid && current.hostOnline === true);
+        if (!hostActive) {
+          return; // No hay anfitrión activo
+        }
+
+        if (current.hostUid === uid) {
+          return current; // Ya eres el anfitrión
+        }
+
+        const guestBusy = Boolean(current.guestUid && current.guestUid !== uid && current.guestOnline === true);
+        if (guestBusy) {
+          return; // Ya hay un invitado activo
+        }
+
+        return {
+          ...current,
+          guestUid: uid,
+          guestOnline: true,
+          status: 'paired',
+          updatedAt: Date.now()
+        };
+      });
+
+      if (!res.committed) {
+        const snapHost = isHostActive(latestRoomData);
+        const snapGuest = isGuestActive(latestRoomData);
+        if (!snapHost) {
+          setStatus('No hay anfitrión activo en la sala. Toca CREAR SALA.');
+        } else if (snapGuest && latestRoomData?.guestUid !== uid) {
+          setStatus('La sala ya tiene 2 jugadores activos. No puede entrar un tercero.');
+        } else {
+          setStatus('No fue posible unirse. Intenta de nuevo.');
+        }
+        return;
+      }
+
+      isLeavingManually = false;
+      myRole = 'guest';
+      await configureDisconnectCleanup('guest');
+      setStatus('Te uniste como INVITADO (P2). ¡Listos para el 1vs1!');
+    } catch (err) {
+      setStatus(`Error al unirse: ${err.message}`);
+    }
+  }
+
+  async function leaveUniqueRoom() {
+    isLeavingManually = true;
+    try {
+      const uid = auth.currentUser?.uid || currentUid;
+      if (activeDisconnectRef) {
+        try { await activeDisconnectRef.cancel(); } catch (_) {}
+        activeDisconnectRef = null;
+      }
+
+      if (uid) {
+        await runTransaction(roomRef(), current => {
+          if (!current) return current;
+          const next = { ...current, updatedAt: Date.now() };
+          if (current.hostUid === uid) {
+            next.hostUid = null;
+            next.hostOnline = false;
+            next.status = isGuestActive(current) ? 'host_left' : 'open';
+          }
+          if (current.guestUid === uid) {
+            next.guestUid = null;
+            next.guestOnline = false;
+            next.status = isHostActive(current) ? 'waiting' : 'open';
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      setStatus(`Error al salir: ${err.message}`);
+    } finally {
+      myRole = null;
+      if (typeof window.setAmigoSala1v1 === 'function') {
+        window.setAmigoSala1v1(false, 'spetnaz');
+      }
+      renderRoomUi(latestRoomData);
+      setStatus('Saliste de la sala.');
+    }
+  }
+
+  onAuthStateChanged(auth, user => {
+    currentUid = user ? user.uid : null;
+    if (currentUid && overlay.classList.contains('open')) {
+      renderRoomUi(latestRoomData);
+    }
+  });
+
+  window.addEventListener('bf:open-room-panel', openRoomPanel);
+  createBtn?.addEventListener('click', createUniqueRoom);
+  joinBtn?.addEventListener('click', joinUniqueRoom);
+  leaveBtn?.addEventListener('click', leaveUniqueRoom);
+  closeBtn?.addEventListener('click', closeRoomPanel);
+  continue1v1Btn?.addEventListener('click', () => {
+    closeRoomPanel();
+    if (typeof window.open1v1SelectorFromRoom === 'function') {
+      window.open1v1SelectorFromRoom();
+    }
+  });
+</script>
 </body>
 </html>
