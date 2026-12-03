@@ -267,13 +267,13 @@
   .roster-badge {
     padding: 4px 9px;
     border-radius: 999px;
-    background: rgba(6, 9, 14, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(6, 9, 14, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.55);
     font-size: 9.5px;
     font-weight: 800;
     letter-spacing: 0.6px;
     text-transform: uppercase;
-    color: #e2e8f0;
+    color: #e0f2fe;
     pointer-events: none;
   }
   .roster-top-actions {
@@ -516,7 +516,6 @@
   .confirm-btn:active:not(.locked) {
     transform: scale(0.96);
   }
-
 
   /* X-Ray final exclusivo del duelo 1vs1 */
   #duelXrayOverlay {
@@ -1075,8 +1074,7 @@
   #duelXrayPlayBtn { display:none; }
   #duelXrayError { max-width:270px; color:#ffd1d1; background:rgba(40,0,0,.9); border-radius:8px; padding:8px; font-size:12px; display:none; }
 
-
-  /* Panel de salas online: sincroniza sala, selección, cinemáticas, movimiento, animaciones y combate 1vs1 en tiempo real. */
+  /* Panel de salas online */
   #bfRoomOverlay{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.94);font-family:Arial,sans-serif;color:#f8fafc;touch-action:manipulation}
   #bfRoomOverlay.open{display:flex}
   .bf-room-card{width:min(440px,100%);padding:22px;border:1px solid #475569;border-radius:16px;background:linear-gradient(160deg,#111827,#030712);box-shadow:0 18px 60px #000;}
@@ -1098,7 +1096,7 @@
 <div id="bfRoomOverlay" role="dialog" aria-modal="true" aria-label="Salas online BAJO FUEGO">
   <div class="bf-room-card">
     <h2>BAJO FUEGO · SALA ONLINE</h2>
-    <p>Crea una sala privada o entra con el código de otra persona. Esta conexión gestiona únicamente la sala y el estado de conexión.</p>
+    <p>Crea una sala privada o entra con el código de otro celular. Ambos irán directo al selector de personajes sincronizado.</p>
     <div id="bfRoomHome" class="bf-room-actions">
       <button id="bfCreateRoom" class="bf-room-btn" type="button">CREAR SALA</button>
       <input id="bfRoomCodeInput" maxlength="6" autocomplete="off" placeholder="CÓDIGO" aria-label="Código de sala">
@@ -1172,6 +1170,7 @@
       <div class="roster-top-row">
         <span id="rosterModeBadge" class="roster-badge">DUELO 1VS1 • PERSONAJES</span>
         <div class="roster-top-actions">
+          <button id="btnCopyRoomRoster" class="friend-toggle-btn hidden" type="button">COPIAR CÓDIGO</button>
           <button id="btnFriendStatus" class="friend-toggle-btn off" type="button">P2 ON: NO</button>
           <button id="btnCloseRoster1v1" class="roster-back-btn" type="button">VOLVER</button>
         </div>
@@ -1456,8 +1455,6 @@
     safePlay(sfxReloadGlock, { restart: true });
   }
 
-  // Audio independiente para que varios enemigos puedan caminar, disparar y
-  // recargar al mismo tiempo sin cortar el sonido de los demás.
   function playBotOneShot(source, volume = 0.38) {
     if (!audioUnlocked || !source) return;
     try {
@@ -1865,13 +1862,11 @@
 
   let playerBullets = [];
   let enemyBullets = [];
-  // Enemigos controlados por IA para el modo historia.
   const storyBots = [];
   const ammoPickups = [];
-  // Escala de juego: 30 px por pie. Alcance máximo: 10 pies.
   const STORY_BULLET_RANGE_PX = 300;
-  const BOT_FIRE_VISION_RANGE_PX = 150; // Soldados: 5 pies a 30 px por pie
-  const BOSS_FIRE_VISION_RANGE_PX = 420; // Jefe: percepción superior para no esperar al cuerpo a cuerpo
+  const BOT_FIRE_VISION_RANGE_PX = 150;
+  const BOSS_FIRE_VISION_RANGE_PX = 420;
   const BOT_AMMO_CAPACITY = 24;
   const storyBoxRewardsClaimed = new Set();
   const STORY_BOT_SPEED = 62;
@@ -1919,6 +1914,7 @@
   const rosterModeBadge = document.getElementById('rosterModeBadge');
   const rosterMedia = document.getElementById('rosterMedia');
   const touchGridLayer = document.getElementById('touchGridLayer');
+  const btnCopyRoomRoster = document.getElementById('btnCopyRoomRoster');
   const btnFriendStatus = document.getElementById('btnFriendStatus');
   const btnCloseRoster1v1 = document.getElementById('btnCloseRoster1v1');
   const pillP1 = document.getElementById('pillP1');
@@ -1935,7 +1931,6 @@
   const duelXrayPlayBtn = document.getElementById('duelXrayPlayBtn');
   const duelXrayError = document.getElementById('duelXrayError');
   let duelXrayInProgress = false;
-  let duelXrayAlreadyPlayed = false;
   const btnUnmuteVideo = document.getElementById('btnUnmuteVideo');
   const loadingHud = document.getElementById('loadingHud');
   const loadingPercentText = document.getElementById('loadingPercentText');
@@ -2035,8 +2030,9 @@
     mode: '1vs1',
     selectorStep: 'chars',
     p1SlotIdx: 0,
-    p1Confirmed: true,
+    p1Confirmed: false,
     p2On: false,
+    p2Connected: false,
     p2Confirmed: false,
     p2SlotIdx: null,
     activeSelector: 'P1',
@@ -2100,6 +2096,20 @@
     return match1v1State.onlineRole === 'p1' || match1v1State.onlineRole === 'p2';
   }
 
+  btnCopyRoomRoster.addEventListener('pointerdown', async e => {
+    e.preventDefault();
+    if (!match1v1State.roomCode) return;
+    try {
+      await navigator.clipboard.writeText(match1v1State.roomCode);
+      btnCopyRoomRoster.textContent = `COPIADO: ${match1v1State.roomCode}`;
+      setTimeout(() => {
+        if (match1v1State.roomCode) btnCopyRoomRoster.textContent = `SALA: ${match1v1State.roomCode}`;
+      }, 1800);
+    } catch (_) {
+      btnCopyRoomRoster.textContent = `SALA: ${match1v1State.roomCode}`;
+    }
+  });
+
   function syncSelectorMediaByStep() {
     delete rosterMedia.dataset.mapFallback;
     delete rosterMedia.dataset.mapFallback2;
@@ -2108,16 +2118,23 @@
     if (match1v1State.selectorStep === 'maps') {
       rosterModeBadge.textContent = isOnlineP2()
         ? 'DUELO 1VS1 • P1 ELIGIENDO MAPA'
-        : 'DUELO 1VS1 • 10 MAPAS';
+        : 'DUELO 1VS1 • MANDO DE P1 (MAPA)';
       btnFriendStatus.classList.add('hidden');
+      btnCopyRoomRoster.classList.add('hidden');
       pillP1.parentElement.classList.add('hidden');
       rosterMedia.classList.remove('hidden-bg');
       rosterMedia.src = `${opAsset('selectordemapas.png')}?t=${Date.now()}`;
     } else {
       rosterModeBadge.textContent = isOnlineDuelRoom()
-        ? `SALA ${match1v1State.roomCode || ''} • ${isOnlineP1() ? 'ERES P1' : 'ERES P2'}`
+        ? `${isOnlineP1() ? 'ERES P1 (LÍDER)' : 'ERES P2'}`
         : 'DUELO 1VS1 • PERSONAJES';
       btnFriendStatus.classList.toggle('hidden', isOnlineDuelRoom());
+      if (isOnlineDuelRoom() && match1v1State.roomCode) {
+        btnCopyRoomRoster.classList.remove('hidden');
+        btnCopyRoomRoster.textContent = `SALA: ${match1v1State.roomCode}`;
+      } else {
+        btnCopyRoomRoster.classList.add('hidden');
+      }
       pillP1.parentElement.classList.remove('hidden');
       rosterMedia.classList.remove('hidden-bg');
       rosterMedia.src = `${opAsset('selector de personaje en movimiento.gif')}?t=${Date.now()}`;
@@ -2164,6 +2181,10 @@
   function canConfirmCharactersStep() {
     const p1 = getSelectedP1Char();
     if (!p1 || !p1.unlocked) return false;
+    if (isOnlineDuelRoom()) {
+      const p2 = getSelectedP2Char();
+      return Boolean(match1v1State.p1Confirmed && match1v1State.p2Connected && p2 && p2.unlocked && match1v1State.p2Confirmed);
+    }
     if (match1v1State.p2On) {
       const p2 = getSelectedP2Char();
       return Boolean(p2 && p2.unlocked && match1v1State.p2Confirmed);
@@ -2238,7 +2259,7 @@
       else btn.classList.add('locked');
 
       const isP1 = !isMapsStep && idx === match1v1State.p1SlotIdx;
-      const isP2 = !isMapsStep && match1v1State.p2On && idx === match1v1State.p2SlotIdx;
+      const isP2 = !isMapsStep && (match1v1State.p2On || isOnlineDuelRoom()) && idx === match1v1State.p2SlotIdx;
       const isSelectedMap = isMapsStep && idx === match1v1State.mapSlotIdx && match1v1State.mapConfirmed;
 
       if (isP1) btn.classList.add('selected-p1');
@@ -2278,10 +2299,10 @@
         tag.textContent = 'P1+P2';
         tag.classList.add('both-tag');
       } else if (isP1) {
-        tag.textContent = 'P1';
+        tag.textContent = match1v1State.p1Confirmed ? 'P1 ✓' : 'P1';
         tag.classList.add('p1-tag');
       } else if (isP2) {
-        tag.textContent = 'P2';
+        tag.textContent = match1v1State.p2Confirmed ? 'P2 ✓' : 'P2';
         tag.classList.add('p2-tag');
       } else if (slot.unlocked) {
         tag.textContent = slot.name;
@@ -2294,9 +2315,9 @@
         e.preventDefault();
         if (sequence1v1Running || !slot.unlocked) return;
 
-        // En sala online: P2 NUNCA puede elegir mapa ni cambiar personaje de P1; y tras confirmar su personaje queda esperando a P1.
+        // En sala online: P2 elige y confirma su personaje; el mando de avanzar al mapa y arrancar queda en P1 (creador de sala).
         if (isOnlineP2()) {
-          if (isMapsStep || match1v1State.p2Confirmed) return;
+          if (isMapsStep) return;
           match1v1State.p2SlotIdx = idx;
           match1v1State.p2Confirmed = true;
           renderTouchSlots();
@@ -2338,6 +2359,7 @@
           match1v1State.p2Confirmed = true;
         } else {
           match1v1State.p1SlotIdx = idx;
+          match1v1State.p1Confirmed = true;
           if (match1v1State.p2On && match1v1State.p2SlotIdx === null) {
             match1v1State.activeSelector = 'P2';
           }
@@ -2362,39 +2384,68 @@
       if (isOnlineP2()) {
         selectedCharStatus.textContent = readyMap
           ? `P1 eligió ${mp.name} • Iniciando duelo...`
-          : 'P1 está eligiendo el mapa del duelo...';
-        btnConfirmChar.textContent = 'ESPERANDO A P1';
+          : 'P1 (creador) tiene el mando y está eligiendo el mapa...';
+        btnConfirmChar.textContent = 'MANDO DE P1';
         btnConfirmChar.classList.add('locked');
         return;
       }
       selectedCharStatus.textContent = readyMap
         ? `Mapa seleccionado: ${mp.name} • Pulsa INICIAR DUELO`
-        : 'Toca CALLE LETAL (1 de 10 mapas) para iniciar cinemática';
+        : 'Tienes el mando: toca CALLE LETAL para iniciar el duelo';
       btnConfirmChar.textContent = 'INICIAR DUELO';
       btnConfirmChar.classList.toggle('locked', !readyMap);
       return;
     }
 
     const readyChars = canConfirmCharactersStep();
-    pillP1.textContent = `P1: ${c1 ? c1.name : 'SIN ELEGIR'}`;
+    pillP1.textContent = match1v1State.p1Confirmed && c1
+      ? `P1: ${c1.name} ✓`
+      : `P1: ${c1 ? c1.name : 'SIN ELEGIR'}`;
     pillP1.classList.toggle('active-target', !isOnlineP2() && match1v1State.activeSelector === 'P1');
 
     if (isOnlineP2()) {
+      pillP2.classList.remove('disabled-slot');
       if (!c2 || !match1v1State.p2Confirmed) {
         pillP2.textContent = 'P2 (TÚ): ELIGE SPETNAZ';
         pillP2.classList.add('active-target');
         selectedCharName.textContent = `P1: ${c1 ? c1.name : 'SPETNAZ'} • P2 (TÚ): PENDIENTE`;
-        selectedCharStatus.textContent = 'Toca a SPETNAZ para confirmar tu personaje';
+        selectedCharStatus.textContent = 'Toca a SPETNAZ para elegir tu personaje';
         btnConfirmChar.textContent = 'ELIGE PERSONAJE';
         btnConfirmChar.classList.add('locked');
       } else {
         pillP2.textContent = `P2 (TÚ): ${c2.name} ✓`;
         pillP2.classList.remove('active-target');
         selectedCharName.textContent = `P1: ${c1 ? c1.name : 'SPETNAZ'} • P2: ${c2.name}`;
-        selectedCharStatus.textContent = 'Personaje listo • Esperando a que P1 avance y elija mapa...';
-        btnConfirmChar.textContent = 'ESPERANDO A P1';
+        selectedCharStatus.textContent = match1v1State.p1Confirmed
+          ? 'Ambos listos • P1 tiene el mando para elegir mapa e iniciar'
+          : 'Tu personaje está listo • Esperando a P1...';
+        btnConfirmChar.textContent = 'MANDO DE P1';
         btnConfirmChar.classList.add('locked');
       }
+      return;
+    }
+
+    if (isOnlineP1()) {
+      pillP2.classList.toggle('disabled-slot', !match1v1State.p2Connected);
+      if (!match1v1State.p2Connected) {
+        pillP2.textContent = `P2: ESPERANDO (${match1v1State.roomCode || '------'})`;
+        selectedCharName.textContent = `SALA ${match1v1State.roomCode || ''} • P1: ${c1 ? c1.name : 'SPETNAZ'}`;
+        selectedCharStatus.textContent = 'Comparte el código; cuando P2 entre elegirá su personaje aquí';
+      } else if (!c2 || !match1v1State.p2Confirmed) {
+        pillP2.textContent = 'P2: ELIGIENDO...';
+        selectedCharName.textContent = `P1: ${c1 ? c1.name : 'SPETNAZ'} • P2: CONECTADO`;
+        selectedCharStatus.textContent = match1v1State.p1Confirmed
+          ? 'P2 conectado • Esperando que P2 toque su personaje...'
+          : 'Toca tu personaje y espera a que P2 elija el suyo';
+      } else {
+        pillP2.textContent = `P2: ${c2.name} ✓`;
+        selectedCharName.textContent = `P1: ${c1 ? c1.name : 'SPETNAZ'} ✓ • P2: ${c2.name} ✓`;
+        selectedCharStatus.textContent = match1v1State.p1Confirmed
+          ? '¡Ambos eligieron! Tienes el mando: pulsa PLAY para elegir mapa'
+          : 'Toca tu personaje (SPETNAZ) para confirmar y tomar el mando';
+      }
+      btnConfirmChar.textContent = 'PLAY';
+      btnConfirmChar.classList.toggle('locked', !readyChars);
       return;
     }
 
@@ -2402,12 +2453,12 @@
       pillP2.textContent = 'P2: OFF (P2 ON)';
       pillP2.classList.remove('active-target');
       selectedCharName.textContent = `P1: ${c1 ? c1.name : '—'} • P2: OFF`;
-      selectedCharStatus.textContent = isOnlineP1() ? 'Esperando que P2 entre y elija personaje...' : 'Activa P2 ON y elige personaje para P2';
+      selectedCharStatus.textContent = 'Activa P2 ON y elige personaje para P2';
     } else if (!c2 || !match1v1State.p2Confirmed) {
       pillP2.textContent = 'P2: ELIGE SPETNAZ';
       pillP2.classList.toggle('active-target', match1v1State.activeSelector === 'P2');
       selectedCharName.textContent = `P1: ${c1 ? c1.name : '—'} • P2: PENDIENTE`;
-      selectedCharStatus.textContent = isOnlineP1() ? 'P2 conectado • Esperando que P2 elija personaje...' : 'Toca a SPETNAZ para confirmar P2';
+      selectedCharStatus.textContent = 'Toca a SPETNAZ para confirmar P2';
     } else {
       pillP2.textContent = `P2: ${c2.name} (OK)`;
       pillP2.classList.toggle('active-target', match1v1State.activeSelector === 'P2');
@@ -2529,7 +2580,6 @@
     btnUnmuteVideo.classList.remove('visible');
     cinematicOverlay.classList.add('active');
 
-    // Sincronizar tiempos si viene una marca de inicio compartida desde P1
     const baseStart = typeof startEpochMs === 'number' && startEpochMs > 0 ? startEpochMs : Date.now();
     const elapsedAlready = Math.max(0, Math.min(1800, Date.now() - baseStart));
     const step1Ms = Math.max(700, 2200 - elapsedAlready);
@@ -2579,8 +2629,9 @@
       match1v1State.onlineRole = onlineOpts.role;
       match1v1State.roomCode = onlineOpts.roomCode || null;
       match1v1State.p1SlotIdx = typeof onlineOpts.p1SlotIdx === 'number' ? onlineOpts.p1SlotIdx : 0;
-      match1v1State.p1Confirmed = true;
-      match1v1State.p2On = true;
+      match1v1State.p1Confirmed = Boolean(onlineOpts.p1Confirmed);
+      match1v1State.p2Connected = Boolean(onlineOpts.p2Connected);
+      match1v1State.p2On = Boolean(onlineOpts.p2Connected);
       match1v1State.p2SlotIdx = typeof onlineOpts.p2SlotIdx === 'number' ? onlineOpts.p2SlotIdx : null;
       match1v1State.p2Confirmed = Boolean(onlineOpts.p2Confirmed);
       match1v1State.activeSelector = onlineOpts.role === 'p2' ? 'P2' : 'P1';
@@ -2590,6 +2641,8 @@
     } else {
       match1v1State.onlineRole = null;
       match1v1State.roomCode = null;
+      match1v1State.p1Confirmed = true;
+      match1v1State.p2Connected = false;
       match1v1State.selectorStep = 'chars';
       match1v1State.mapSlotIdx = null;
       match1v1State.mapConfirmed = false;
@@ -2680,6 +2733,7 @@
 
   window.setAmigoSala1v1 = function (connected, characterKey = 'spetnaz') {
     match1v1State.p2On = Boolean(connected);
+    match1v1State.p2Connected = Boolean(connected);
     if (match1v1State.p2On) {
       const matchIdx = ROSTER_CHARACTERS.findIndex(s => s.unlocked && s.key === characterKey);
       if (matchIdx >= 0) {
@@ -2702,6 +2756,8 @@
         role,
         roomCode,
         p1SlotIdx: typeof roomData.p1SlotIdx === 'number' ? roomData.p1SlotIdx : 0,
+        p1Confirmed: Boolean(roomData.p1Confirmed),
+        p2Connected: Boolean(roomData.guestUid && roomData.guestOnline),
         p2SlotIdx: typeof roomData.p2SlotIdx === 'number' ? roomData.p2SlotIdx : null,
         p2Confirmed: Boolean(roomData.p2Confirmed),
         selectorStep: roomData.selectorStep || 'chars',
@@ -2712,9 +2768,13 @@
     syncRoomSelection(roomData = {}) {
       if (!isOnlineDuelRoom()) return;
       if (typeof roomData.p1SlotIdx === 'number') match1v1State.p1SlotIdx = roomData.p1SlotIdx;
+      if (typeof roomData.p1Confirmed === 'boolean') match1v1State.p1Confirmed = roomData.p1Confirmed;
       if (typeof roomData.p2SlotIdx === 'number') match1v1State.p2SlotIdx = roomData.p2SlotIdx;
-      match1v1State.p2On = Boolean(roomData.guestUid && roomData.guestOnline);
-      match1v1State.p2Confirmed = Boolean(roomData.p2Confirmed && typeof roomData.p2SlotIdx === 'number');
+
+      const guestConnected = Boolean(roomData.guestUid && roomData.guestOnline);
+      match1v1State.p2Connected = guestConnected;
+      match1v1State.p2On = guestConnected;
+      match1v1State.p2Confirmed = Boolean(guestConnected && roomData.p2Confirmed && typeof roomData.p2SlotIdx === 'number');
 
       const prevStep = match1v1State.selectorStep;
       const nextStep = roomData.selectorStep === 'maps' ? 'maps' : 'chars';
@@ -3059,8 +3119,6 @@
         if (result && typeof result.then === 'function') await result;
         btnMenuFullscreen.textContent = 'SALIR DE PANTALLA COMPLETA';
       } else {
-        // En navegadores sin Fullscreen API no es posible ocultar la barra
-        // del navegador desde una página normal; se conserva el juego usable.
         btnMenuFullscreen.textContent = 'USA INSTALAR / AÑADIR A INICIO';
       }
     } catch (_) {
@@ -3837,7 +3895,7 @@
       duelXrayVideo.onended = complete;
       duelXrayVideo.onerror = () => {
         duelXrayPlayBtn.style.display = 'block';
-        duelXrayError.textContent = 'No se pudo abrir xray1vs1.mp4. Verifica que esté junto a index.html dentro de operador 1.';
+        duelXrayError.textContent = 'No se pudo abrir xray1vs1.mp4. Verifica que esté junto a index.html.';
         duelXrayError.style.display = 'block';
       };
       duelXrayVideo.oncanplay = () => {
@@ -3853,7 +3911,7 @@
         duelXrayVideo.muted = true;
         const p = duelXrayVideo.play();
         if (p && typeof p.catch === 'function') p.catch(() => {
-          duelXrayError.textContent = 'El navegador no pudo reproducir el MP4. Comprueba que el archivo esté en la carpeta correcta.';
+          duelXrayError.textContent = 'El navegador no pudo reproducir el MP4.';
           duelXrayError.style.display = 'block';
         });
         duelXrayPlayBtn.style.display = 'none';
@@ -3956,8 +4014,6 @@
       const rightSpawnX = bounds.maxX - 70;
 
       if (localSide === 'p2') {
-        // En el celular de P2: el jugador local (P2) arranca en el extremo derecho mirando hacia la izquierda (-1)
-        // y el oponente remoto (P1) arranca en el extremo izquierdo mirando hacia la derecha (+1).
         player.name = opts.p2Name || p2Char.name;
         player.x = rightSpawnX;
         player.facing = -1;
@@ -3971,8 +4027,6 @@
         p2Duel.targetX = leftSpawnX;
         p2Duel.facing = 1;
       } else {
-        // En el celular de P1: el jugador local (P1) arranca en el extremo izquierdo mirando hacia la derecha (+1)
-        // y el oponente remoto (P2) arranca en el extremo derecho mirando hacia la izquierda (-1).
         player.name = opts.p1Name || p1Char.name;
         player.x = leftSpawnX;
         player.facing = 1;
@@ -4102,7 +4156,6 @@
     resetMissionWorld(false);
   });
 
-
   canvas.addEventListener('pointerdown', e => {
     if (missionPhase !== 'playing' || player.isDown || cameraDrag.active) return;
     cameraDrag.active = true;
@@ -4177,15 +4230,6 @@
     return -1;
   }
 
-  function isGluedToBoxAndCrouched() {
-    if (player.boxIdx >= 0 || isClimbAnimState() || !(player.isCrouched || isCrouchAnimState())) return false;
-    const boxes = getBoxesWorld();
-    return boxes.some(box =>
-      (Math.abs((player.x + ENTITY_HALF_WIDTH) - box.left) <= 10 && player.x <= box.left + 8) ||
-      (Math.abs((player.x - ENTITY_HALF_WIDTH) - box.right) <= 10 && player.x >= box.right - 8)
-    );
-  }
-
   function startClimbUpToBox() {
     if (missionPhase !== 'playing' || player.isDown || isLockedState() || player.state === 'turn' || player.boxIdx >= 0) return;
     const boxes = getBoxesWorld();
@@ -4200,7 +4244,6 @@
     player.fireHeld = false;
     player.isCrouched = false;
     player.isSprinting = false;
-    // Mantener sprintHeld: al terminar la animación, el operador continúa corriendo.
     player.climbTargetBoxIdx = climbIdx;
     player.climbFromX = player.x;
     player.climbToX = resolvePlayerSeparationAgainstDuelP2(rawTopX, player.facing, bounds, boxes);
@@ -4223,7 +4266,6 @@
     player.fireHeld = false;
     player.isCrouched = false;
     player.isSprinting = false;
-    // Conservar sprintHeld para bajar y retomar la carrera sin interrupción.
     player.climbTargetBoxIdx = -1;
     player.climbFromX = player.x;
     player.climbToX = dropX;
@@ -4275,14 +4317,12 @@
     armorText.classList.toggle('empty', armorPct <= 0);
     armorBar.style.width = `${armorPct}%`;
 
-
     if (isDuel1v1Mode) {
       const p2HpPct = Math.max(0, Math.round((p2Duel.hp / p2Duel.maxHp) * 100));
       missionCounterBadge.textContent = `1VS1 • ${localTag} ${pct}% vs ${rivalTag} ${p2HpPct}%`;
     } else {
       missionCounterBadge.textContent = `DIFICULTAD: ${getDiffConfig().label}`;
     }
-
 
     const magsAvailable = getAvailableMagsCount();
     const outOfMagWithReserve = player.magAmmo <= 0 && player.reserveAmmo > 0 && !isReloading();
@@ -4485,7 +4525,6 @@
     };
   }
 
-  // ===== IA DE ENEMIGOS DEL MODO HISTORIA =====
   function resetStoryBots(bounds) {
     for (const oldBot of storyBots) stopBotAudio(oldBot);
     storyBots.length = 0;
@@ -4496,8 +4535,6 @@
     const perBox = getDiffConfig().enemiesPerBox || 2;
     const boxes = getBoxesWorld();
     let id = 0;
-    // Las primeras cuatro cajas reciben exactamente el grupo de la dificultad.
-    // La quinta caja queda reservada exclusivamente para el jefe final.
     boxes.slice(0, 4).forEach((box, boxIdx) => {
       const offsetsByCount = {
         2: [-105, 105],
@@ -4529,7 +4566,6 @@
       }
     });
 
-    // Jefe solo en la última caja, con más salud, blindaje y decisiones tácticas.
     const lastBoxIdx = boxes.length - 1;
     const lastBox = boxes[lastBoxIdx];
     const bossX = lastBox.left + BOX_WIDTH * 0.5;
@@ -4621,41 +4657,13 @@
     }
   }
 
-  function grantClearedBoxReward(boxIdx, floorY) {
-    if (storyBoxRewardsClaimed.has(boxIdx)) return;
-    storyBoxRewardsClaimed.add(boxIdx);
-    player.hp = player.maxHp;
-    let message = `CAJA ${boxIdx + 1} ASEGURADA • SALUD 100%`;
-    if (currentDifficultyKey === 'dificil') {
-      player.armor = Math.min(player.maxArmor, player.armor + player.maxArmor * 0.5);
-      message += ' • +50% CHALECO';
-    }
-    const color = currentDifficultyKey === 'dificil' ? '#93c5fd' : '#fca5a5';
-    addTag(player.x, floorY - 145, message, color);
-    saveCurrentProgress();
-    syncHud();
-  }
-
-  function checkStoryBoxCleared(boxIdx, floorY) {
-    const members = storyBots.filter(bot => !bot.isBoss && bot.teamId === boxIdx);
-    if (members.length && members.every(bot => !bot.alive)) grantClearedBoxReward(boxIdx, floorY);
-  }
-
   function updateStoryBots(dtMs, floorY, metrics, boxes, bounds) {
     if (isDuel1v1Mode || missionPhase !== 'playing') return;
     const dt = dtMs / 1000;
-    const coverCycleMs = 1850;
-    const teamSizes = new Map();
-    for (const member of storyBots) {
-      if (!member.isBoss) teamSizes.set(member.teamId, (teamSizes.get(member.teamId) || 0) + 1);
-    }
-
     const livingNormalBots = storyBots.some(bot => bot.alive && !bot.isBoss);
 
     for (const bot of storyBots) {
       if (!bot.alive) continue;
-      // El jefe permanece en su última caja y no combate hasta que caiga
-      // el último soldado normal: primero se supera toda la línea de secuaces.
       if (bot.isBoss && livingNormalBots) {
         bot.isMoving = false;
         bot.isReloading = false;
@@ -4667,7 +4675,6 @@
       bot.crouchTimerMs = Math.max(0, (bot.crouchTimerMs || 0) - dtMs);
       bot.supportY = Number.isFinite(bot.supportY) ? bot.supportY : floorY;
 
-      // Animación breve al subir o bajar de una caja.
       if (bot.climbState) {
         bot.climbElapsedMs += dtMs;
         const t = Math.min(1, bot.climbElapsedMs / bot.climbDurationMs);
@@ -4688,8 +4695,6 @@
       const dx = player.x - bot.x;
       const distance = Math.abs(dx);
       bot.facing = dx >= 0 ? 1 : -1;
-      // El jefe reajusta su táctica con más frecuencia: busca ángulo, cambia de nivel
-      // usando cajas y evita quedarse quieto si el jugador cambia de posición.
       if (bot.isBoss) {
         bot.tacticalDecisionMs = Math.max(0, (bot.tacticalDecisionMs || 0) - dtMs);
         bot.coverDecisionMs = Math.max(0, (bot.coverDecisionMs || 0) - dtMs);
@@ -4697,9 +4702,6 @@
           bot.lastPlayerX = player.x;
           bot.tacticalDecisionMs = 260 + Math.random() * 180;
           const playerOnGround = player.boxIdx < 0;
-          const bossOnGround = bot.boxIdx < 0;
-          // Busca cobertura en la caja final cuando el jugador está expuesto;
-          // si ambos quedan frente a frente, cambia de posición en vez de quedarse quieto.
           if (distance < 155 && playerOnGround && bot.boxIdx >= 0) {
             bot.isCrouched = true;
             bot.coverDecisionMs = 700 + Math.random() * 500;
@@ -4713,9 +4715,6 @@
         }
       }
 
-      // Los soldados normales no recargan ni alternan turnos artificialmente:
-      // conservan sus 24 disparos y solo abren fuego dentro de los cinco pies.
-      // El jefe sí administra un cargador y reserva, y recarga únicamente al vaciarlo.
       if (bot.isBoss) {
         if (bot.reloadMs > 0) {
           bot.reloadMs = Math.max(0, bot.reloadMs - dtMs);
@@ -4841,9 +4840,6 @@
       if (botSprite && botSprite.loaded && botSprite.naturalWidth && botSprite.naturalHeight) {
         const b = botSprite.bounds || { x: 0, y: 0, w: botSprite.naturalWidth, h: botSprite.naturalHeight, footY: botSprite.naturalHeight };
         const footY = b.footY || (b.y + b.h);
-        // Usar exactamente el mismo factor de escala que el jugador.
-        // No calcular una escala independiente a partir del recorte de cada
-        // sprite: eso hacía que ciertas poses de los bots parecieran gigantes.
         const stateScale = bot.isCrouched
           ? CROUCH_SCALE_FACTOR
           : (bot.isMoving ? WALK_SCALE_FACTOR : 1);
@@ -4970,8 +4966,6 @@
     if (isMovingShot && !player.isCrouched && moveDir !== 0) {
       setState('shootMove', player.state === 'shootMove' ? (player.animIdx + 1) % shootMoveFrames.length : 0);
     } else if (player.isCrouched) {
-      // No reiniciar la secuencia en cada bala: una vez iniciada, avanza
-      // hasta el último fotograma y permanece allí mientras siga disparando.
       if (player.state !== 'crouchFire') setState('crouchFire', 0);
     } else {
       setState('fire', 0);
@@ -5003,13 +4997,13 @@
       pendingQuickShotTimer = null;
       if (aimShootActive && player.aimEngaged && !player.isDown && !isClimbAnimState() && canShoot()) {
         player.fireHeld = true;
-        triggerShot(performance.now(), !player.isCrouched && moveDir !== 0);
+        triggerShot(performance.now(), moveDir !== 0 && !player.isCrouched);
       }
     }, QUICK_TAP_SHOT_DELAY_MS);
 
     holsterHoldTimer = setTimeout(() => {
       holsterHoldTimer = null;
-      if (aimShootActive && player.aimEngaged && player.state !== 'holster' && !player.isDown && !isClimbAnimState()) {
+      if (aimShootActive && player.aimEngaged && !player.isDown && !isClimbAnimState() && !isReloading() && player.state !== 'turn' && !isCrouchBusy()) {
         startHolsterReverse();
       }
     }, HOLD_TO_HOLSTER_MS);
@@ -5017,193 +5011,161 @@
   }
 
   function onAimShootUp() {
-    const hadPendingQuickShot = pendingQuickShotTimer !== null;
+    if (missionPhase !== 'playing' || !aimShootActive) return;
+    const hadQuickTimer = pendingQuickShotTimer !== null;
     clearActionTimers();
-    if (!aimShootActive) return;
     aimShootActive = false;
-
-    if (!player.isDown && !isClimbAnimState() && player.aimEngaged && player.state !== 'holster') {
-      if (hadPendingQuickShot && canShoot()) triggerShot(performance.now(), !player.isCrouched && moveDir !== 0);
-      player.fireHeld = false;
-      if (!['fire', 'crouchFire', 'shootMove'].includes(player.state)) {
-        setState(player.isCrouched ? 'crouchHold' : (moveDir !== 0 ? 'aimWalk' : 'hold'), player.isCrouched ? CROUCH_HOLD_INDEX : 0);
-      }
-    }
-    syncHud();
-  }
-
-  function onMoveDown(dir) {
-    if (missionPhase !== 'playing' || player.isDown || isClimbAnimState()) return;
-    moveDir = dir;
-    if (player.boxIdx >= 0) {
-      const box = getBoxesWorld()[player.boxIdx];
-      if (box) {
-        const atEdge = dir > 0
-          ? player.x >= box.right - ENTITY_HALF_WIDTH - 5
-          : player.x <= box.left + ENTITY_HALF_WIDTH + 5;
-        if (atEdge) { startClimbDownFromBox(); return; }
-      }
-    } else if (!isLockedState()) {
-      const boxes = getBoxesWorld();
-      const adjacent = boxes.find(box => dir > 0
-        ? (player.x <= box.left && box.left - (player.x + ENTITY_HALF_WIDTH) <= 24)
-        : (player.x >= box.right && (player.x - ENTITY_HALF_WIDTH) - box.right <= 24));
-      if (adjacent) {
-        player.facing = dir;
-        startClimbUpToBox();
-        if (isClimbAnimState()) return;
-      }
-    }
-    if (isReloading() || player.state === 'holster') return syncHud();
-    if (player.isCrouched || isCrouchBusy()) {
-      startStandUpReverse();
-      return;
-    }
-    if (player.facing !== dir && !player.aimEngaged) {
-      if (player.state !== 'turn') startTurn(dir);
-      else player.pendingDir = dir;
-      return syncHud();
-    }
-    if (player.state !== 'turn') setState(resolveLocomotionState());
-    syncHud();
-  }
-
-  function onMoveUp(dir) {
-    if (moveDir !== dir) return;
-    moveDir = 0;
-    if (player.pendingDir === dir) player.pendingDir = null;
-    if (!player.isDown && !isLockedState() && player.state !== 'turn') setState(resolveLocomotionState());
-    syncHud();
-  }
-
-  function onSprintDown(e) {
-    if (e) e.preventDefault();
-    if (missionPhase !== 'playing' || player.isDown || player.state === 'turn' || isLockedState() || player.isCrouched) return;
-    sprintHeld = true;
-    player.isSprinting = true;
-    player.aimEngaged = false;
     player.fireHeld = false;
-    aimShootActive = false;
-    clearActionTimers();
-    if (moveDir !== 0 && player.facing !== moveDir) {
-      startTurn(moveDir);
-      return;
+
+    if (hadQuickTimer && !player.isDown && !isClimbAnimState() && player.aimEngaged && !isReloading() && player.state !== 'holster' && player.state !== 'turn' && !isCrouchBusy() && canShoot()) {
+      triggerShot(performance.now(), moveDir !== 0 && !player.isCrouched);
+    } else if (player.state === 'shootMove') {
+      setState(moveDir !== 0 ? 'aimWalk' : 'hold');
     }
-    setState(resolveLocomotionState());
+    syncHud();
   }
 
-  function releaseSprint() {
-    if (!sprintHeld && !player.isSprinting) return;
-    sprintHeld = false;
-    player.isSprinting = false;
-    if (!player.isDown && !isLockedState() && player.state !== 'turn') setState(resolveLocomotionState());
-    else syncHud();
-  }
-
-  window.addEventListener('keydown', e => {
-    if (missionPhase === 'menu' && menuScreenMode === 'menu1' && (e.key === 'Enter' || e.key === ' ')) {
-      e.preventDefault();
-      playButtonSound();
-      enterMenuStage('menu2', 'MENU2 • MENÚ PRINCIPAL');
-      return;
-    }
+  function startReload() {
     if (missionPhase !== 'playing' || player.isDown || isClimbAnimState()) return;
-    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-      e.preventDefault();
-      if (player.boxIdx < 0 && findClimbableBoxIndex(player) >= 0) {
-        playButtonSound();
-        startClimbUpToBox();
-      }
-    } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-      e.preventDefault();
-      playButtonSound();
-      if (player.boxIdx >= 0) startClimbDownFromBox();
-      else toggleCrouch();
-    }
-  });
-
-  btnTurnLeft.addEventListener('pointerdown', e => { e.preventDefault(); btnTurnLeft.classList.add('pressed'); manualTurn(-1); });
-  btnTurnRight.addEventListener('pointerdown', e => { e.preventDefault(); btnTurnRight.classList.add('pressed'); manualTurn(1); });
-  ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(ev => {
-    btnTurnLeft.addEventListener(ev, () => btnTurnLeft.classList.remove('pressed'));
-    btnTurnRight.addEventListener(ev, () => btnTurnRight.classList.remove('pressed'));
-  });
-
-  btnLeft.addEventListener('pointerdown', e => { e.preventDefault(); onMoveDown(-1); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btnLeft.addEventListener(ev, () => onMoveUp(-1)));
-
-  btnRight.addEventListener('pointerdown', e => { e.preventDefault(); onMoveDown(1); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btnRight.addEventListener(ev, () => onMoveUp(1)));
-
-  btnCrouch.addEventListener('pointerdown', e => { e.preventDefault(); toggleCrouch(); });
-  btnSprint.addEventListener('pointerdown', onSprintDown);
-  ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'].forEach(ev => btnSprint.addEventListener(ev, releaseSprint));
-  window.addEventListener('pointerup', releaseSprint);
-  window.addEventListener('pointercancel', releaseSprint);
-  window.addEventListener('blur', releaseSprint);
-
-  btnReload.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (missionPhase !== 'playing' || player.isDown || player.state === 'turn' || isLockedState()) return;
     if (player.isCrouched) {
       if (!canCrouchReload()) return;
       clearActionTimers();
+      aimShootActive = false;
       player.fireHeld = false;
+      player.isSprinting = false;
+      sprintHeld = false;
       playReloadSound();
       setState('crouchReload', 0);
       return;
     }
     if (!canStandReload()) return;
     clearActionTimers();
+    aimShootActive = false;
     player.fireHeld = false;
+    player.isSprinting = false;
+    sprintHeld = false;
     playReloadSound();
     setState('reload', 0);
-  });
+  }
 
-  btnAimShoot.addEventListener('pointerdown', e => { e.preventDefault(); onAimShootDown(); });
-  btnAimShoot.addEventListener('pointerup', e => { e.preventDefault(); onAimShootUp(); });
-  btnAimShoot.addEventListener('pointercancel', () => onAimShootUp());
-  btnAimShoot.addEventListener('pointerleave', () => {
-    if (aimShootActive) {
-      clearActionTimers();
-      aimShootActive = false;
-      player.fireHeld = false;
-      if (!player.isDown && !isClimbAnimState() && player.aimEngaged && player.state !== 'holster') {
-        setState(player.isCrouched ? 'crouchHold' : (moveDir !== 0 ? 'aimWalk' : 'hold'));
-      }
+  function setMoveDirection(dir) {
+    if (missionPhase !== 'playing' || player.isDown || isClimbAnimState()) return;
+    moveDir = dir;
+    if (player.isCrouched || isCrouchAnimState() || isLockedState() || player.state === 'turn') {
       syncHud();
+      return;
     }
-  });
 
-  function applyReloadFromReserve() {
-    if (player.reserveAmmo <= 0 || player.magAmmo >= MAG_CAPACITY) return;
-    const transfer = Math.min(MAG_CAPACITY - player.magAmmo, player.reserveAmmo);
-    player.magAmmo += transfer;
-    player.reserveAmmo -= transfer;
+    if (dir !== 0 && player.boxIdx < 0 && findClimbableBoxIndex(player) >= 0) {
+      const candidateClimbIdx = findClimbableBoxIndex(player);
+      const box = getBoxesWorld()[candidateClimbIdx];
+      const movingTowardBox = (dir > 0 && player.x < box.left + 20) || (dir < 0 && player.x > box.right - 20);
+      if (movingTowardBox) {
+        startClimbUpToBox();
+        return;
+      }
+    }
+
+    if (dir !== 0) {
+      if (player.facing !== dir && !player.aimEngaged && player.boxIdx < 0) {
+        startTurn(dir);
+        return;
+      }
+      if (sprintHeld && !player.aimEngaged && player.boxIdx < 0) player.isSprinting = true;
+      setState(resolveLocomotionState());
+    } else {
+      player.isSprinting = false;
+      if (!player.fireHeld) setState(resolveLocomotionState());
+    }
     syncHud();
   }
 
-  function stepIdleAnimation(dtMs) {
-    if (player.idleSettled) {
-      player.animIdx = IDLE_HOLD_INDEX;
+  function setSprint(active) {
+    if (missionPhase !== 'playing' || player.isDown || isClimbAnimState()) return;
+    if (active && (player.aimEngaged || aimShootActive || player.isCrouched || isCrouchAnimState() || player.boxIdx >= 0)) return;
+    sprintHeld = active;
+    if (player.isCrouched || isCrouchAnimState()) {
+      player.isSprinting = false;
+      syncHud();
       return;
     }
-    player.animTimer += dtMs;
-    while (player.animTimer >= 130 && !player.idleSettled) {
-      player.animTimer -= 130;
-      if (player.animIdx < IDLE_HOLD_INDEX) player.animIdx++;
-      else {
-        player.animIdx = IDLE_HOLD_INDEX;
-        player.idleSettled = true;
-      }
+    if (active && moveDir !== 0 && player.facing === moveDir && !player.aimEngaged && !isLockedState() && player.state !== 'turn') {
+      player.isSprinting = true;
+      setState('sprint');
+    } else if (!active) {
+      player.isSprinting = false;
+      if (!isLockedState() && player.state !== 'turn') setState(resolveLocomotionState());
     }
+    syncHud();
+  }
+
+  function bindHoldButton(btn, onDown, onUp) {
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (btn.setPointerCapture) { try { btn.setPointerCapture(e.pointerId); } catch (_) {} }
+      onDown();
+    });
+    const release = e => {
+      if (e) e.preventDefault();
+      onUp();
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+  }
+
+  bindHoldButton(btnLeft, () => setMoveDirection(-1), () => { if (moveDir === -1) setMoveDirection(0); });
+  bindHoldButton(btnRight, () => setMoveDirection(1), () => { if (moveDir === 1) setMoveDirection(0); });
+  bindHoldButton(btnSprint, () => setSprint(true), () => setSprint(false));
+  bindHoldButton(btnAimShoot, onAimShootDown, onAimShootUp);
+
+  btnTurnLeft.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    btnTurnLeft.classList.add('pressed');
+    manualTurn(-1);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => {
+    btnTurnLeft.addEventListener(ev, () => btnTurnLeft.classList.remove('pressed'));
+  });
+
+  btnTurnRight.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    btnTurnRight.classList.add('pressed');
+    manualTurn(1);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => {
+    btnTurnRight.addEventListener(ev, () => btnTurnRight.classList.remove('pressed'));
+  });
+
+  btnCrouch.addEventListener('pointerdown', e => { e.preventDefault(); toggleCrouch(); });
+  btnReload.addEventListener('pointerdown', e => { e.preventDefault(); startReload(); });
+
+  window.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') setMoveDirection(-1);
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') setMoveDirection(1);
+    if (e.code === 'KeyQ') manualTurn(-1);
+    if (e.code === 'KeyE') manualTurn(1);
+    if (e.code === 'ArrowDown' || e.code === 'KeyC') toggleCrouch();
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setSprint(true);
+    if (e.code === 'KeyR') startReload();
+    if (e.code === 'Space' || e.code === 'KeyF') onAimShootDown();
+  });
+
+  window.addEventListener('keyup', e => {
+    if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && moveDir === -1) setMoveDirection(0);
+    if ((e.code === 'ArrowRight' || e.code === 'KeyD') && moveDir === 1) setMoveDirection(0);
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setSprint(false);
+    if (e.code === 'Space' || e.code === 'KeyF') onAimShootUp();
+  });
+
+  function addTag(x, y, text, color) {
+    floatingTags.push({ x, y, text, color, life: 950 });
   }
 
   function segmentIntersectsRect(x1, y1, x2, y2, rect) {
-    const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
-    const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
-    if (maxX < rect.left || minX > rect.right || maxY < rect.top || minY > rect.bottom) return null;
-    const dx = x2 - x1, dy = y2 - y1;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
     let t0 = 0, t1 = 1;
     const checks = [
       [-dx, x1 - rect.left],
@@ -5212,268 +5174,301 @@
       [dy, rect.bottom - y1]
     ];
     for (const [p, q] of checks) {
-      if (Math.abs(p) < 1e-8) {
+      if (Math.abs(p) < 1e-6) {
         if (q < 0) return null;
       } else {
-        const t = q / p;
-        if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
-        else { if (t < t0) return null; if (t < t1) t1 = t; }
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return null;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return null;
+          if (r < t1) t1 = r;
+        }
       }
     }
-    return t0 > t1 ? null : { x: x1 + dx * t0, y: y1 + dy * t0, t: t0 };
+    if (t0 > t1) return null;
+    return { t: t0, x: x1 + dx * t0, y: y1 + dy * t0 };
   }
 
-  function isTargetCoveredByBox(targetX, isCrouchedNow, fromX, toX, boxes) {
-    if (!isCrouchedNow || isClimbAnimState()) return false;
-    const minSegX = Math.min(fromX, toX), maxSegX = Math.max(fromX, toX);
-    return boxes.some(box =>
-      maxSegX >= box.left - 10 &&
-      minSegX <= box.right + 10 &&
-      ((fromX >= box.left && targetX <= box.right + 22) || (fromX <= box.right && targetX >= box.left - 22)) &&
-      (Math.abs(targetX - box.left) <= 150 || Math.abs(targetX - box.right) <= 150)
-    );
-  }
+  function updateDuelP2(dtMs, floorY, metrics, boxes, bounds) {
+    if (!isDuel1v1Mode || !p2Duel.active || !p2Duel.alive) return;
+    const dt = dtMs / 1000;
 
-  function addTag(x, y, text, color = '#fbbf24') {
-    floatingTags.push({ x, y, text, color, lifeMs: 920, maxLifeMs: 920 });
-  }
-
-  function updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds) {
-    if (!p2Duel.active || !p2Duel.alive) return;
     if (isOnlineDuelRoom()) {
-      const interp = 1 - Math.exp(-22 * dt);
-      p2Duel.x += (p2Duel.targetX - p2Duel.x) * interp;
-      if (Math.abs(p2Duel.targetX - p2Duel.x) < 0.4) p2Duel.x = p2Duel.targetX;
+      const prevX = p2Duel.x;
+      const lerpAlpha = 1 - Math.exp(-16 * dt);
+      p2Duel.x += (p2Duel.targetX - p2Duel.x) * lerpAlpha;
+      const movedDelta = Math.abs(p2Duel.x - prevX);
+      if (movedDelta > 0.25 && ['walk', 'sprint', 'aimWalk', 'shootMove'].includes(p2Duel.state)) {
+        p2Duel.animTimer += dtMs;
+        if (p2Duel.animTimer >= 75) {
+          p2Duel.animTimer = 0;
+          p2Duel.animIdx = (p2Duel.animIdx + 1) % 8;
+        }
+      }
       return;
     }
-    p2Duel.remoteShotCooldownMs = Math.max(0, p2Duel.remoteShotCooldownMs - dtMs);
-    p2Duel.isCrouched = Boolean(p2Duel.remoteCrouch);
 
-    if (p2Duel.remoteMoveDir !== 0 && !p2Duel.isCrouched) {
-      p2Duel.facing = p2Duel.remoteMoveDir;
-      const nextX = resolveGroundXWithBoxes(p2Duel.x + p2Duel.remoteMoveDir * 115 * dt, p2Duel.remoteMoveDir, boxes, bounds);
-      if (Math.abs(nextX - player.x) >= MIN_ENTITY_SEPARATION) {
-        p2Duel.x = nextX;
+    p2Duel.remoteShotCooldownMs = Math.max(0, p2Duel.remoteShotCooldownMs - dtMs);
+
+    p2Duel.isCrouched = Boolean(p2Duel.remoteCrouch);
+    const dir = p2Duel.remoteMoveDir;
+    if (dir !== 0 && !p2Duel.isCrouched) {
+      p2Duel.facing = dir > 0 ? 1 : -1;
+      const speed = 132;
+      const cand = p2Duel.x + dir * speed * dt;
+      let nextX = resolveGroundXWithBoxes(cand, dir, boxes, bounds);
+      if (Math.abs(nextX - player.x) < MIN_ENTITY_SEPARATION) {
+        const sign = nextX >= player.x ? 1 : -1;
+        nextX = resolveGroundXWithBoxes(player.x + sign * MIN_ENTITY_SEPARATION, sign, boxes, bounds);
       }
+      p2Duel.x = nextX;
       p2Duel.state = 'aimWalk';
       p2Duel.animTimer += dtMs;
-      while (p2Duel.animTimer >= 95) {
-        p2Duel.animTimer -= 95;
+      if (p2Duel.animTimer >= 80) {
+        p2Duel.animTimer = 0;
         p2Duel.animIdx = (p2Duel.animIdx + 1) % aimWalkFrames.length;
       }
     } else {
-      p2Duel.facing = player.x < p2Duel.x ? -1 : 1;
+      p2Duel.facing = player.x >= p2Duel.x ? 1 : -1;
       p2Duel.state = p2Duel.isCrouched ? 'crouchHold' : 'hold';
       p2Duel.animIdx = p2Duel.isCrouched ? CROUCH_HOLD_INDEX : 0;
     }
+
+    if (p2Duel.remoteFire && p2Duel.remoteShotCooldownMs <= 0 && p2Duel.magAmmo > 0) {
+      p2Duel.magAmmo -= 1;
+      p2Duel.remoteShotCooldownMs = 210;
+      const supportY = getSupportYForEntity(p2Duel, floorY);
+      const muzzle = p2Duel.isCrouched
+        ? getCrouchedMuzzleWorldPos(p2Duel.x, p2Duel.facing, supportY, metrics, crouchFrames[CROUCH_HOLD_INDEX])
+        : getStandingMuzzleWorldPos(p2Duel.x, p2Duel.facing, supportY, holdFrames[0], metrics ? metrics.scale : null);
+      spawnMuzzleFlash(muzzle.x, muzzle.y, p2Duel.facing);
+      spawnMuzzleSmoke(muzzle.x, muzzle.y, p2Duel.facing, 0.9);
+      spawnShellCasing(muzzle.x - p2Duel.facing * 10, muzzle.y + 3, p2Duel.facing, floorY);
+      playBotOneShot(sfxShotGlock, 0.65);
+
+      enemyBullets.push({
+        x: muzzle.x,
+        y: muzzle.y,
+        originX: muzzle.x,
+        vx: p2Duel.facing * PLAYER_BULLET_SPEED,
+        vy: 0,
+        firedCrouched: p2Duel.isCrouched,
+        fromP2: true,
+        dmgMult: 1
+      });
+
+      if (p2Duel.magAmmo <= 0) {
+        p2Duel.magAmmo = MAG_CAPACITY;
+      }
+    }
   }
 
-  function advanceBulletWithBoxesCollision(b, dtSec, boxes, blocksBullet, stepPx = 4) {
-    const dxTotal = b.vx * dtSec, dyTotal = b.vy * dtSec;
-    const steps = Math.max(1, Math.ceil(Math.hypot(dxTotal, dyTotal) / stepPx));
-    const sx = dxTotal / steps, sy = dyTotal / steps;
-    for (let i = 0; i < steps; i++) {
+  function updateProjectiles(dt, floorY, metrics, boxes, bounds) {
+    const remainingPlayerBullets = [];
+    for (const b of playerBullets) {
       const prevX = b.x, prevY = b.y;
-      const nx = b.x + sx, ny = b.y + sy;
-      if (blocksBullet) {
-        for (const box of boxes) {
-          const hit = segmentIntersectsRect(prevX, prevY, nx, ny, box);
-          if (hit) {
-            b.x = hit.x; b.y = hit.y;
-            return { hitBox: true, hitX: hit.x, hitY: hit.y };
+      b.x += b.vx * dt;
+      b.y += (b.vy || 0) * dt;
+      const travelled = Math.abs(b.x - (b.originX ?? prevX));
+      if (travelled > STORY_BULLET_RANGE_PX || b.x < bounds.minX - 60 || b.x > bounds.maxX + 60) continue;
+
+      let bestTarget = null;
+      let bestHitPos = null;
+      let bestDistSq = Infinity;
+
+      for (const box of boxes) {
+        const hit = segmentIntersectsRect(prevX, prevY, b.x, b.y, box);
+        if (hit) {
+          const dSq = (hit.x - prevX) ** 2 + (hit.y - prevY) ** 2;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestTarget = { type: 'box', box };
+            bestHitPos = hit;
           }
         }
       }
-      b.x = nx; b.y = ny;
-    }
-    return { hitBox: false };
-  }
 
-  function updateBloodSplashes(dtMs) {
-    const dtSec = dtMs / 1000;
-    bloodSplashes = bloodSplashes.map(sp => {
-      if (!sp.stuckOnFloor) {
-        sp.vy += 420 * dtSec;
-        sp.x += sp.vx * dtSec;
-        sp.y += sp.vy * dtSec;
-        sp.vx *= Math.pow(0.18, dtSec);
-        if (sp.y >= sp.floorY - 1) {
-          sp.y = sp.floorY - 1;
-          sp.vy = 0;
-          sp.vx *= 0.25;
-          sp.stuckOnFloor = true;
-          sp.radius = Math.min(4.8, sp.radius * 1.25);
+      if (isDuel1v1Mode && p2Duel.active && p2Duel.alive) {
+        const p2Box = getEntityHitboxWorld(p2Duel, floorY, metrics, p2Duel.isCrouched);
+        const hit = segmentIntersectsRect(prevX, prevY, b.x, b.y, p2Box);
+        if (hit) {
+          const dSq = (hit.x - prevX) ** 2 + (hit.y - prevY) ** 2;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestTarget = { type: 'p2' };
+            bestHitPos = hit;
+          }
         }
       }
-      return { ...sp, lifeMs: sp.lifeMs - dtMs };
-    }).filter(sp => sp.lifeMs > 0);
-  }
 
-  function updateProjectiles(dtMs, floorY, metrics) {
-    const dtSec = dtMs / 1000;
-    const bounds = getMapBounds();
-    const boxes = getBoxesWorld();
-    const isPlayerCrouchedNow = player.isCrouched || isCrouchAnimState();
-    const pHitbox = getEntityHitboxWorld(player, floorY, metrics, isPlayerCrouchedNow);
-
-    const nextPlayerBullets = [];
-    for (const b of playerBullets) {
-      const prevX = b.x, prevY = b.y;
-      const res = advanceBulletWithBoxesCollision(b, dtSec, boxes, true, 4);
-      if (res.hitBox) {
-        spawnBoxImpactSparks(res.hitX, res.hitY, b.vx, Math.abs(res.hitX - (b.originX ?? prevX)) >= 165);
-        continue;
-      }
-
-      b.distanceTravelled = (b.distanceTravelled || 0) + Math.hypot(b.x - prevX, b.y - prevY);
-      let hitStoryBot = false;
       if (!isDuel1v1Mode) {
         for (const bot of storyBots) {
           if (!bot.alive) continue;
-          const botBox = getEntityHitboxWorld(bot, floorY, metrics, Boolean(bot.isCrouched));
-          const botHit = segmentIntersectsRect(prevX, prevY, b.x, b.y, botBox);
-          if (!botHit) continue;
-          // Solo falla el disparo del jugador cuando él está de pie
-          // y el objetivo enemigo está agachado. La bala fallida se consume
-          // aquí mismo para impedir que vuelva a impactar en el siguiente frame.
-          if (!b.firedCrouched && bot.isCrouched && Math.random() < 0.30) {
-            addTag(bot.x, botBox.top - 12, 'FALLO', '#cbd5e1');
-            hitStoryBot = true;
-            break;
+          const botBox = getEntityHitboxWorld(bot, floorY, metrics, bot.isCrouched);
+          const hit = segmentIntersectsRect(prevX, prevY, b.x, b.y, botBox);
+          if (hit) {
+            const dSq = (hit.x - prevX) ** 2 + (hit.y - prevY) ** 2;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestTarget = { type: 'bot', bot };
+              bestHitPos = hit;
+            }
           }
+        }
+      }
 
-          let armorLost = 0;
-          let hpLost = 0;
-          if (bot.armor > 0) {
-            armorLost = Math.min(bot.armor, 18);
-            bot.armor = Math.max(0, bot.armor - armorLost);
-          } else {
-            hpLost = Math.min(bot.hp, 24);
-            bot.hp = Math.max(0, bot.hp - hpLost);
-          }
-          bot.hitFlashMs = 115;
-          spawnHitmarker(botHit.x, botHit.y, hpLost > 0);
+      if (bestTarget && bestHitPos) {
+        if (bestTarget.type === 'box') {
+          spawnBoxImpactSparks(bestHitPos.x, bestHitPos.y, b.vx, true);
+        } else if (bestTarget.type === 'bot') {
+          const bot = bestTarget.bot;
+          const res = applyBulletHitWithArmor(bot, bot.isCrouched, 1.35);
+          bot.hitFlashMs = 95;
+          spawnHitmarker(bestHitPos.x, bestHitPos.y, !res.hitArmor);
+          if (!res.hitArmor || res.hpLost > 0) spawnBloodSplash(bestHitPos.x, bestHitPos.y, b.vx, floorY, 9);
+          addTag(bot.x, getSupportYForEntity(bot, floorY) - 108, res.hitArmor ? `-${res.armorLost} CHALECO` : `-${res.hpLost} HP`, res.hitArmor ? '#93c5fd' : '#fca5a5');
           if (bot.hp <= 0) {
+            bot.hp = 0;
             bot.alive = false;
             stopBotAudio(bot);
-            ammoPickups.push({ x: bot.x, y: getSupportYForEntity(bot, floorY) - 12, amount: bot.isBoss ? 24 : 12, lifeMs: 60000, phase: Math.random() * Math.PI * 2 });
-            addTag(bot.x, botBox.top - 14, bot.isBoss ? 'JEFE FINAL ELIMINADO' : 'HOSTIL ELIMINADO', '#f87171');
-            if (bot.isBoss) {
-              // La misión termina únicamente al derrotar al jefe final.
-              setTimeout(() => {
-                if (missionPhase === 'playing' && !isDuel1v1Mode) finishMission('victory');
-              }, 900);
+            addTag(bot.x, getSupportYForEntity(bot, floorY) - 126, bot.isBoss ? '¡JEFE FINAL ELIMINADO!' : 'HOSTIL NEUTRALIZADO', '#4ade80');
+            if (!bot.isBoss) {
+              const teamAlive = storyBots.some(other => other.alive && !other.isBoss && other.teamId === bot.teamId);
+              if (!teamAlive && !storyBoxRewardsClaimed.has(bot.teamId)) {
+                storyBoxRewardsClaimed.add(bot.teamId);
+                const rewardBox = boxes[bot.teamId];
+                if (rewardBox) {
+                  ammoPickups.push({
+                    x: rewardBox.left + BOX_WIDTH * 0.5,
+                    y: rewardBox.top - 10,
+                    amount: 12,
+                    lifeMs: 28000,
+                    phase: Math.random() * Math.PI * 2
+                  });
+                }
+              }
             }
-          } else {
-            addTag(bot.x, botBox.top - 12, 'IMPACTO', '#fca5a5');
+            if (storyBots.every(other => !other.alive)) finishMission('victory');
           }
-          hitStoryBot = true;
+        } else if (bestTarget.type === 'p2') {
+          if (isOnlineDuelRoom()) {
+            // En sala online cada celular autoriza su propio daño; aquí solo mostramos impacto visual inmediato
+            p2Duel.hitFlashMs = 80;
+            spawnHitmarker(bestHitPos.x, bestHitPos.y, p2Duel.armor <= 0);
+            if (p2Duel.armor <= 0) spawnBloodSplash(bestHitPos.x, bestHitPos.y, b.vx, floorY, 10);
+          } else {
+            const res = applyBulletHitWithArmor(p2Duel, p2Duel.isCrouched, 1);
+            p2Duel.hitFlashMs = 105;
+            spawnHitmarker(bestHitPos.x, bestHitPos.y, !res.hitArmor);
+            if (!res.hitArmor || res.hpLost > 0) spawnBloodSplash(bestHitPos.x, bestHitPos.y, b.vx, floorY, 12);
+            const supportY = getSupportYForEntity(p2Duel, floorY);
+            addTag(p2Duel.x, supportY - 115, res.hitArmor ? `-${res.armorLost} CHALECO` : `-${res.hpLost} HP`, res.hitArmor ? '#93c5fd' : '#fca5a5');
+            if (p2Duel.hp <= 0) {
+              p2Duel.alive = false;
+              finishMission('victory');
+            }
+          }
+        }
+        continue;
+      }
+      remainingPlayerBullets.push(b);
+    }
+    playerBullets = remainingPlayerBullets;
+
+    const remainingEnemyBullets = [];
+    for (const eb of enemyBullets) {
+      const prevX = eb.x, prevY = eb.y;
+      eb.x += eb.vx * dt;
+      eb.y += (eb.vy || 0) * dt;
+      eb.distanceTravelled = (eb.distanceTravelled || 0) + Math.hypot(eb.x - prevX, eb.y - prevY);
+      const maxRange = eb.maxRange || STORY_BULLET_RANGE_PX;
+      if (eb.distanceTravelled > maxRange || eb.x < bounds.minX - 60 || eb.x > bounds.maxX + 60) continue;
+
+      let blockedByBox = false;
+      for (const box of boxes) {
+        const hit = segmentIntersectsRect(prevX, prevY, eb.x, eb.y, box);
+        if (hit) {
+          spawnBoxImpactSparks(hit.x, hit.y, eb.vx, true);
+          blockedByBox = true;
           break;
         }
       }
-      if (hitStoryBot) continue;
-      if (b.distanceTravelled >= (b.maxRange || STORY_BULLET_RANGE_PX)) continue;
+      if (blockedByBox) continue;
 
-      if (p2Duel.active && p2Duel.alive) {
-        const p2Box = getEntityHitboxWorld(p2Duel, floorY, metrics, p2Duel.isCrouched);
-        const p2Hit = segmentIntersectsRect(prevX, prevY, b.x, b.y, p2Box);
-        if (p2Hit) {
-          const dmgRes = applyBulletHitWithArmor(p2Duel, p2Duel.isCrouched, 1);
-          p2Duel.hitFlashMs = 95;
-          if (dmgRes.hpLost > 0) spawnBloodSplash(p2Hit.x, p2Hit.y, b.vx >= 0 ? 1 : -1, floorY, 10);
-          spawnHitmarker(p2Hit.x, p2Hit.y, dmgRes.hpLost > 0);
-          if (p2Duel.hp <= 0) {
-            p2Duel.alive = false;
-            addTag(p2Duel.x, p2Box.top - 16, 'P2 ELIMINADO', '#60a5fa');
-            finishMission('victory');
-            return;
-          } else {
-            addTag(p2Duel.x, p2Box.top - 12, dmgRes.hpLost > 0 ? `P2 SAL -${dmgRes.hpLost}%` : `P2 CHL -${dmgRes.armorLost}%`, '#93c5fd');
-          }
+      if (!player.isDown && missionPhase === 'playing') {
+        const pBox = getEntityHitboxWorld(player, floorY, metrics, player.isCrouched || isCrouchAnimState());
+        const hit = segmentIntersectsRect(prevX, prevY, eb.x, eb.y, pBox);
+        if (hit) {
+          const hitResult = applyBulletHitWithArmor(player, player.isCrouched || isCrouchAnimState(), eb.dmgMult ?? 1);
+          const supportY = getSupportYForEntity(player, floorY);
+          player.hitFlashMs = 115;
+          triggerHitScreenShake(!hitResult.hitArmor);
+          spawnHitmarker(hit.x, hit.y, !hitResult.hitArmor);
+          triggerDeviceVibration(hitResult.hitArmor ? 22 : [45, 25, 45]);
+          if (!hitResult.hitArmor || hitResult.hpLost > 0) spawnBloodSplash(hit.x, hit.y, eb.vx, floorY, 13);
+          addTag(player.x, supportY - 118, hitResult.hitArmor ? `-${hitResult.armorLost} CHALECO` : `-${hitResult.hpLost} HP`, hitResult.hitArmor ? '#f8fafc' : '#f87171');
           syncHud();
+          if (player.hp <= 0) finishMission('failed');
           continue;
         }
       }
-
-      if (b.x > -100 && b.x < bounds.mapWidth + 100) nextPlayerBullets.push(b);
+      remainingEnemyBullets.push(eb);
     }
-    playerBullets = nextPlayerBullets;
-
-    const nextEnemyBullets = [];
-    for (const b of enemyBullets) {
-      const prevX = b.x, prevY = b.y;
-      const res = advanceBulletWithBoxesCollision(b, dtSec, boxes, true, 4);
-      if (res.hitBox) {
-        spawnBoxImpactSparks(res.hitX, res.hitY, b.vx, true);
-        continue;
-      }
-      b.distanceTravelled = (b.distanceTravelled || 0) + Math.hypot(b.x - prevX, b.y - prevY);
-      if (b.distanceTravelled >= (b.maxRange || STORY_BULLET_RANGE_PX)) continue;
-      if (isTargetCoveredByBox(player.x, isPlayerCrouchedNow, prevX, b.x, boxes)) {
-        addTag(player.x, pHitbox.top - 12, 'COBERTURA (0 DAÑO)', '#38bdf8');
-        continue;
-      }
-      const playerHit = segmentIntersectsRect(prevX, prevY, b.x, b.y, pHitbox);
-      if (playerHit && !player.isDown && missionPhase === 'playing') {
-        // Solo falla el disparo enemigo cuando el jugador está agachado
-        // y quien disparó estaba de pie. La bala se elimina: nunca causa daño
-        // ni puede quedarse viva para impactar en una actualización posterior.
-        if (!b.firedCrouched && isPlayerCrouchedNow && Math.random() < 0.30) {
-          addTag(player.x, pHitbox.top - 12, 'ESQUIVASTE', '#93c5fd');
-          continue;
-        }
-        const prevHp = player.hp;
-        const dmgRes = applyBulletHitWithArmor(player, isPlayerCrouchedNow, b.dmgMult || 1);
-        player.hitFlashMs = 100;
-        if (dmgRes.hpLost > 0) spawnBloodSplash(playerHit.x, playerHit.y, b.vx >= 0 ? 1 : -1, floorY, 12);
-        triggerHitScreenShake(dmgRes.hpLost > 0);
-        if (player.hp <= 0 && prevHp > 0) {
-          finishMission('defeat');
-        }
-        syncHud();
-        continue;
-      }
-      if (b.x > -100 && b.x < bounds.mapWidth + 100) nextEnemyBullets.push(b);
-    }
-    enemyBullets = nextEnemyBullets;
-
-    updateVisualFeedback(dtMs);
-    updateBloodSplashes(dtMs);
-    floatingTags = floatingTags.map(t => ({ ...t, y: t.y - 0.55, lifeMs: t.lifeMs - dtMs })).filter(t => t.lifeMs > 0);
+    enemyBullets = remainingEnemyBullets;
   }
 
-  function update(dt, nowMs) {
-    if (missionPhase !== 'playing') {
-      updateWalkSoundState();
-      return;
-    }
+  function update(dtMs) {
+    const dt = dtMs / 1000;
+    const nowMs = performance.now();
     ambientTimeSec += dt;
-    if (player.x === null) player.x = 240;
-    const bounds = getMapBounds();
-    const boxes = getBoxesWorld();
-    const dtMs = dt * 1000;
 
     if (screenShakeTimerMs > 0) screenShakeTimerMs = Math.max(0, screenShakeTimerMs - dtMs);
+
     if (hitstopMs > 0) {
       hitstopMs = Math.max(0, hitstopMs - dtMs);
-      updateVisualFeedback(dtMs * 0.35);
-      updateBloodSplashes(dtMs * 0.35);
-      updateWalkSoundState();
+      updateVisualFeedback(dtMs * 0.25);
+      updateEdgeVisionDarkness(dt);
+      syncHud();
       return;
     }
 
+    updateVisualFeedback(dtMs);
+    updateSmoothClimbProgress(dt);
+
+    bloodSplashes = bloodSplashes.map(b => {
+      if (b.stuckOnFloor) return { ...b, lifeMs: b.lifeMs - dtMs };
+      const nextVy = b.vy + 430 * dt;
+      const nextX = b.x + b.vx * dt;
+      const nextY = b.y + nextVy * dt;
+      if (nextY >= b.floorY) {
+        return { ...b, x: nextX, y: b.floorY, vx: 0, vy: 0, stuckOnFloor: true, lifeMs: b.lifeMs - dtMs };
+      }
+      return { ...b, x: nextX, y: nextY, vx: b.vx * 0.985, vy: nextVy, lifeMs: b.lifeMs - dtMs };
+    }).filter(b => b.lifeMs > 0);
+
+    floatingTags = floatingTags.map(t => ({ ...t, y: t.y - 26 * dt, life: t.life - dtMs })).filter(t => t.life > 0);
+
+    if (missionPhase !== 'playing') {
+      updateEdgeVisionDarkness(dt);
+      syncHud();
+      return;
+    }
+
+    const bounds = getMapBounds();
+    const boxes = getBoxesWorld();
     const floorY = Math.round(H * 0.78);
     const metrics = getUniformCharacterMetrics();
 
     if (player.isDown) {
       player.state = 'crouchHold';
       player.animIdx = CROUCH_HOLD_INDEX;
-      updateSmoothClimbProgress(dt);
-      updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+      updateDuelP2(dtMs, floorY, metrics, boxes, bounds);
       updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+      updateProjectiles(dt, floorY, metrics, boxes, bounds);
       updateEdgeVisionDarkness(dt);
-      updateProjectiles(dtMs, floorY, metrics);
-      updateWalkSoundState();
+      syncHud();
       return;
     }
 
@@ -5481,1042 +5476,1024 @@
 
     if (player.state === 'climbUp') {
       player.animTimer += dtMs;
-      while (player.animTimer >= CLIMB_FRAME_MS && player.state === 'climbUp') {
+      while (player.animTimer >= CLIMB_FRAME_MS) {
         player.animTimer -= CLIMB_FRAME_MS;
         if (player.animIdx < climbBoxFrames.length - 1) {
           player.animIdx++;
-          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * (player.animIdx / (climbBoxFrames.length - 1));
+          const t = (player.animIdx + 1) / climbBoxFrames.length;
+          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * t;
         } else {
+          player.boxIdx = player.climbTargetBoxIdx;
           player.x = player.climbToX;
-          player.boxIdx = player.climbTargetBoxIdx >= 0 ? player.climbTargetBoxIdx : 0;
-          player.climbTargetBoxIdx = -1;
-          player.isCrouched = false;
-          player.isSprinting = carrySprintAcrossClimb;
-          sprintHeld = carrySprintAcrossClimb;
-          player.aimEngaged = true;
-          player.hasAimedOrShot = true;
-          setState(carrySprintAcrossClimb ? 'sprint' : 'hold', 0);
+          climbSmoothProgress = 1;
+          player.isSprinting = false;
+          carrySprintAcrossClimb = false;
+          setState(resolveLocomotionState());
           break;
         }
       }
     } else if (player.state === 'climbDown') {
       player.animTimer += dtMs;
-      while (player.animTimer >= CLIMB_FRAME_MS && player.state === 'climbDown') {
+      while (player.animTimer >= CLIMB_FRAME_MS) {
         player.animTimer -= CLIMB_FRAME_MS;
         if (player.animIdx < climbDownFrames.length - 1) {
           player.animIdx++;
-          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * (player.animIdx / (climbDownFrames.length - 1));
+          const t = (player.animIdx + 1) / climbDownFrames.length;
+          player.x = player.climbFromX + (player.climbToX - player.climbFromX) * t;
         } else {
-          player.x = resolveGroundXWithBoxes(player.climbToX, player.facing, boxes, bounds);
           player.boxIdx = -1;
-          player.climbTargetBoxIdx = -1;
-          player.isCrouched = false;
-          player.isSprinting = carrySprintAcrossClimb;
-          sprintHeld = carrySprintAcrossClimb;
-          player.aimEngaged = true;
-          player.hasAimedOrShot = true;
-          setState(carrySprintAcrossClimb ? 'sprint' : (moveDir !== 0 ? 'aimWalk' : 'hold'), 0);
+          player.x = player.climbToX;
+          climbSmoothProgress = 0;
+          player.isSprinting = Boolean(carrySprintAcrossClimb && sprintHeld && moveDir !== 0 && !player.aimEngaged);
           carrySprintAcrossClimb = false;
+          setState(resolveLocomotionState());
           break;
         }
       }
-    }
-
-    updateSmoothClimbProgress(dt);
-
-    if (!sprintHeld && player.isSprinting) {
-      player.isSprinting = false;
-      if (player.state === 'sprint' && !isLockedState() && player.state !== 'turn') setState(resolveLocomotionState());
-      else syncHud();
-    }
-
-    if (!player.aimEngaged || !canShoot()) player.fireHeld = false;
-    if (!canShoot() && ['fire', 'crouchFire', 'shootMove'].includes(player.state)) setState(resolveLocomotionState());
-
-    if (player.aimEngaged && player.fireHeld && canShoot() && !isLockedState() && player.state !== 'turn') {
-      const movingNow = !player.isCrouched && moveDir !== 0;
-      const cadenceMs = movingNow ? SHOOT_MOVE_SHOT_MS : (player.isCrouched ? CROUCH_PISTOL_SHOT_MS : PISTOL_SHOT_MS);
-      if (nowMs - player.lastShotMs >= cadenceMs) triggerShot(nowMs, movingNow);
-    }
-
-    if (moveDir !== 0 && !player.isCrouched && !isLockedState() && player.state !== 'turn') {
-      if (player.facing !== moveDir && !player.aimEngaged) {
-        startTurn(moveDir);
-      } else {
-        if (player.aimEngaged && ['fire', 'hold'].includes(player.state)) {
-          setState((player.fireHeld && canShoot()) ? 'shootMove' : 'aimWalk');
-        }
-        const isBackingUpInCombat = player.aimEngaged && player.facing !== moveDir;
-        const sprintingThroughTraversal = Boolean(sprintHeld && player.isSprinting && !player.isCrouched);
-        const speed = sprintingThroughTraversal
-          ? SPRINT_SPEED_PX
-          : (isBackingUpInCombat ? 88 : (player.aimEngaged ? 96 : 92));
-        const candidateX = Math.max(bounds.minX, Math.min(bounds.maxX, player.x + moveDir * speed * dt));
-
-        // Si el jugador mantiene correr y llega a una caja, iniciar la subida
-        // sin exigir una pausa ni un toque adicional en otro botón.
-        if (sprintingThroughTraversal && player.boxIdx < 0) {
-          const sprintAdjacentBox = boxes.find(box => moveDir > 0
-            ? (player.x <= box.left && box.left - (player.x + ENTITY_HALF_WIDTH) <= 34)
-            : (player.x >= box.right && (player.x - ENTITY_HALF_WIDTH) - box.right <= 34));
-          if (sprintAdjacentBox) {
-            player.facing = moveDir;
-            startClimbUpToBox();
-            if (isClimbAnimState()) return;
+    } else if (player.state === 'crouchDown') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 55) {
+        player.animTimer -= 55;
+        if (player.animIdx < CROUCH_HOLD_INDEX) player.animIdx++;
+        else { setState('crouchHold', CROUCH_HOLD_INDEX); break; }
+      }
+    } else if (player.state === 'standUp') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 55) {
+        player.animTimer -= 55;
+        if (player.animIdx > 0) player.animIdx--;
+        else { setState(resolveLocomotionState()); break; }
+      }
+    } else if (player.state === 'turn') {
+      player.animTimer += dtMs;
+      const frameList = player.turnArmed ? armedTurnFrames : turnFrames;
+      while (player.animTimer >= 42) {
+        player.animTimer -= 42;
+        if (player.animIdx < frameList.length - 1) player.animIdx++;
+        else {
+          if (player.pendingDir !== null) {
+            player.facing = player.pendingDir;
+            player.pendingDir = null;
           }
+          player.turnArmed = false;
+          player.isSprinting = Boolean(sprintHeld && moveDir !== 0 && !player.aimEngaged && player.boxIdx < 0);
+          setState(resolveLocomotionState());
+          break;
         }
+      }
+    } else if (player.state === 'aim') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 52) {
+        player.animTimer -= 52;
+        if (player.animIdx < AIM_LAST_INDEX) player.animIdx++;
+        else { setState(resolveLocomotionState()); break; }
+      }
+    } else if (player.state === 'holster') {
+      player.animTimer += dtMs;
+      while (player.animTimer >= 52) {
+        player.animTimer -= 52;
+        if (player.animIdx > 0) player.animIdx--;
+        else {
+          if (moveDir !== 0 && player.facing !== moveDir && !player.isCrouched) startTurn(moveDir);
+          else {
+            player.isSprinting = Boolean(sprintHeld && moveDir !== 0 && !player.isCrouched && player.boxIdx < 0);
+            setState(resolveLocomotionState());
+          }
+          break;
+        }
+      }
+    } else if (player.state === 'reload') {
+      player.animTimer += dtMs;
+      if (player.animTimer >= RELOAD_MS / reloadFrames.length) {
+        player.animTimer = 0;
+        player.animIdx = (player.animIdx + 1) % reloadFrames.length;
+      }
+      if (player.stateElapsed >= RELOAD_MS) {
+        const needed = MAG_CAPACITY - player.magAmmo;
+        const loaded = Math.min(needed, player.reserveAmmo);
+        player.magAmmo += loaded;
+        player.reserveAmmo -= loaded;
+        setState(resolveLocomotionState());
+      }
+    } else if (player.state === 'crouchReload') {
+      player.animTimer += dtMs;
+      if (player.animTimer >= RELOAD_MS / crouchReloadFrames.length) {
+        player.animTimer = 0;
+        player.animIdx = (player.animIdx + 1) % crouchReloadFrames.length;
+      }
+      if (player.stateElapsed >= RELOAD_MS) {
+        const needed = MAG_CAPACITY - player.magAmmo;
+        const loaded = Math.min(needed, player.reserveAmmo);
+        player.magAmmo += loaded;
+        player.reserveAmmo -= loaded;
+        setState(resolveLocomotionState());
+      }
+    } else if (player.state === 'fire') {
+      player.animTimer += dtMs;
+      const fireStepMs = 34;
+      while (player.animTimer >= fireStepMs) {
+        player.animTimer -= fireStepMs;
+        if (player.animIdx < STAND_FIRE_HOLD_INDEX) player.animIdx++;
+        else {
+          player.fireSettled = true;
+          if (!player.fireHeld) {
+            setState(resolveLocomotionState());
+          }
+          break;
+        }
+      }
+      if (player.fireHeld && canShoot() && nowMs - player.lastShotMs >= PISTOL_SHOT_MS) {
+        triggerShot(nowMs, false);
+      } else if (!canShoot()) {
+        player.fireHeld = false;
+        setState(resolveLocomotionState());
+      }
+    } else if (player.state === 'crouchFire') {
+      player.animTimer += dtMs;
+      const crouchFireStepMs = 34;
+      while (player.animTimer >= crouchFireStepMs) {
+        player.animTimer -= crouchFireStepMs;
+        if (player.animIdx < CROUCH_FIRE_END_INDEX) player.animIdx++;
+        else {
+          player.crouchFireSettled = true;
+          if (!player.fireHeld) {
+            setState('crouchHold', CROUCH_HOLD_INDEX);
+          }
+          break;
+        }
+      }
+      if (player.fireHeld && canShoot() && nowMs - player.lastShotMs >= CROUCH_PISTOL_SHOT_MS) {
+        triggerShot(nowMs, false);
+      } else if (!canShoot()) {
+        player.fireHeld = false;
+        setState('crouchHold', CROUCH_HOLD_INDEX);
+      }
+    } else {
+      if (!player.isCrouched && moveDir !== 0 && (player.facing === moveDir || player.aimEngaged)) {
+        const wantSprint = Boolean(sprintHeld && !player.aimEngaged && player.boxIdx < 0);
+        if (wantSprint !== player.isSprinting) {
+          player.isSprinting = wantSprint;
+          setState(resolveLocomotionState());
+        } else if (!['walk', 'sprint', 'aimWalk', 'shootMove'].includes(player.state)) {
+          setState(resolveLocomotionState());
+        }
+
+        const speed = player.state === 'sprint'
+          ? SPRINT_SPEED_PX
+          : (player.state === 'walk' ? 148 : 114);
+        const candidateX = player.x + moveDir * speed * dt;
 
         if (player.boxIdx >= 0 && boxes[player.boxIdx]) {
           const currentBox = boxes[player.boxIdx];
-          const movingPastEdge = (moveDir > 0 && candidateX >= currentBox.right - ENTITY_HALF_WIDTH - 2) ||
-            (moveDir < 0 && candidateX <= currentBox.left + ENTITY_HALF_WIDTH + 2);
-          if (movingPastEdge) {
+          if ((moveDir > 0 && candidateX > currentBox.right - 20) || (moveDir < 0 && candidateX < currentBox.left + 20)) {
             startClimbDownFromBox();
           } else {
-            player.x = Math.max(currentBox.left + ENTITY_HALF_WIDTH, Math.min(currentBox.right - ENTITY_HALF_WIDTH, candidateX));
+            player.x = resolvePlayerSeparationAgainstDuelP2(
+              Math.max(currentBox.left + 22, Math.min(currentBox.right - 22, candidateX)),
+              moveDir,
+              bounds,
+              boxes
+            );
           }
         } else {
-          player.x = resolveGroundXWithBoxes(candidateX, moveDir, boxes, bounds);
+          const climbIdx = findClimbableBoxIndex(player);
+          const nearBox = climbIdx >= 0 ? boxes[climbIdx] : null;
+          if (nearBox && ((moveDir > 0 && player.x < nearBox.left + 20) || (moveDir < 0 && player.x > nearBox.right - 20))) {
+            startClimbUpToBox();
+          } else {
+            let nextX = resolveGroundXWithBoxes(candidateX, moveDir, boxes, bounds);
+            nextX = resolvePlayerSeparationAgainstDuelP2(nextX, moveDir, bounds, boxes);
+            player.x = nextX;
+          }
         }
 
-        if (!isBackingUpInCombat) {
-          player.x = resolvePlayerSeparationAgainstDuelP2(player.x, moveDir, bounds, boxes);
+        player.animTimer += dtMs;
+        const stepMs = player.state === 'sprint' ? SPRINT_FRAME_MS : (player.state === 'walk' ? 75 : 88);
+        if (player.animTimer >= stepMs) {
+          player.animTimer = 0;
+          player.animIdx = (player.animIdx + 1) % 8;
+        }
+        if (player.state === 'shootMove') {
+          if (player.fireHeld && canShoot() && nowMs - player.lastShotMs >= SHOOT_MOVE_SHOT_MS) {
+            triggerShot(nowMs, true);
+          } else if (!player.fireHeld || !canShoot()) {
+            player.fireHeld = false;
+            setState('aimWalk');
+          }
+        }
+      } else {
+        player.isSprinting = false;
+        const desiredState = resolveLocomotionState();
+        if (player.state !== desiredState) setState(desiredState);
+        if (player.state === 'idle') {
+          if (!player.idleSettled) {
+            player.animTimer += dtMs;
+            while (player.animTimer >= 125) {
+              player.animTimer -= 125;
+              if (player.animIdx < IDLE_HOLD_INDEX) player.animIdx++;
+              else { player.idleSettled = true; break; }
+            }
+          }
+        } else if (player.state === 'hold') {
+          player.animTimer += dtMs;
+          if (player.animTimer >= 145) {
+            player.animTimer = 0;
+            player.animIdx = (player.animIdx + 1) % holdFrames.length;
+          }
+        } else if (player.state === 'crouchHold') {
+          player.animIdx = CROUCH_HOLD_INDEX;
         }
       }
     }
 
-    if (!cameraDrag.active && Math.abs(cameraOffsetX) > 0.25) {
-      cameraOffsetX += (0 - cameraOffsetX) * (1 - Math.exp(-11 * dt));
-      if (Math.abs(cameraOffsetX) <= 0.25) cameraOffsetX = 0;
-    }
-
-    const dynamicCamRatio = isDuel1v1Mode ? (player.facing < 0 ? 0.65 : 0.35) : 0.35;
-    cameraX = Math.max(0, Math.min(Math.max(0, bounds.mapWidth - W), player.x - W * dynamicCamRatio + cameraOffsetX));
-
-    updateP2Duel(dt, dtMs, floorY, metrics, boxes, bounds);
+    updateDuelP2(dtMs, floorY, metrics, boxes, bounds);
     updateStoryBots(dtMs, floorY, metrics, boxes, bounds);
+    updateProjectiles(dt, floorY, metrics, boxes, bounds);
+
+    const maxCamX = Math.max(0, bounds.mapWidth - W);
+    const camAnchor = (isDuel1v1Mode && isOnlineP2()) ? 0.68 : 0.32;
+    const baseTargetCamX = Math.max(0, Math.min(maxCamX, player.x - W * camAnchor));
+    if (!cameraDrag.active) cameraOffsetX *= Math.exp(-6.5 * dt);
+    const targetCamX = Math.max(0, Math.min(maxCamX, baseTargetCamX + cameraOffsetX));
+    cameraX += (targetCamX - cameraX) * (1 - Math.exp(-10 * dt));
+
     updateEdgeVisionDarkness(dt);
-    updateProjectiles(dtMs, floorY, metrics);
-    updateWalkSoundState();
-
-    if (missionPhase !== 'playing' || isClimbAnimState()) return;
-    if (player.state === 'idle') { stepIdleAnimation(dtMs); return; }
-
-    if (player.state === 'crouchDown') {
-      player.animTimer += dtMs;
-      while (player.animTimer >= 55 && player.state === 'crouchDown') {
-        player.animTimer -= 55;
-        if (player.animIdx < CROUCH_HOLD_INDEX) player.animIdx++;
-        else { player.animIdx = CROUCH_HOLD_INDEX; setState('crouchHold', CROUCH_HOLD_INDEX); }
-      }
-      return;
-    }
-    if (player.state === 'crouchHold') { player.animIdx = CROUCH_HOLD_INDEX; return; }
-    if (player.state === 'fire') {
-      if (!canShoot()) { setState('hold'); return; }
-      if (player.fireSettled) {
-        if (!player.fireHeld) { setState('hold'); return; }
-        player.animIdx = STAND_FIRE_HOLD_INDEX;
-        return;
-      }
-      const stepMs = PISTOL_SHOT_MS / fireFrames.length;
-      player.animTimer += dtMs;
-      while (player.animTimer >= stepMs && !player.fireSettled) {
-        player.animTimer -= stepMs;
-        if (player.animIdx < STAND_FIRE_HOLD_INDEX) player.animIdx++;
-        else { player.animIdx = STAND_FIRE_HOLD_INDEX; player.fireSettled = true; if (!player.fireHeld) { setState('hold'); return; } syncHud(); }
-      }
-      return;
-    }
-    if (player.state === 'crouchFire') {
-      if (!canShoot()) { setState('crouchHold', CROUCH_HOLD_INDEX); return; }
-      if (player.crouchFireSettled) {
-        player.animIdx = CROUCH_FIRE_END_INDEX;
-        if (!player.fireHeld) setState('crouchHold', CROUCH_HOLD_INDEX);
-        return;
-      }
-      player.animTimer += dtMs;
-      const frameMs = CROUCH_PISTOL_SHOT_MS / Math.max(1, crouchFireFrames.length);
-      while (player.animTimer >= frameMs && !player.crouchFireSettled) {
-        player.animTimer -= frameMs;
-        if (player.animIdx < CROUCH_FIRE_END_INDEX) {
-          player.animIdx++;
-        } else {
-          player.animIdx = CROUCH_FIRE_END_INDEX;
-          player.crouchFireSettled = true;
-          if (!player.fireHeld) { setState('crouchHold', CROUCH_HOLD_INDEX); return; }
-          syncHud();
-        }
-      }
-      return;
-    }
-    if (player.state === 'standUp') {
-      player.animTimer += dtMs;
-      while (player.animTimer >= 55 && player.state === 'standUp') {
-        player.animTimer -= 55;
-        if (player.animIdx > 0) player.animIdx--;
-        else {
-          player.animIdx = 0;
-          if (moveDir !== 0 && player.facing !== moveDir && !player.aimEngaged) startTurn(moveDir);
-          else setState(resolveLocomotionState());
-        }
-      }
-      return;
-    }
-    if (player.state === 'turn') {
-      const seq = player.turnArmed ? armedTurnFrames : turnFrames;
-      player.animTimer += dtMs;
-      if (player.animTimer >= 55) {
-        player.animTimer = 0;
-        if (player.animIdx < seq.length - 1) player.animIdx++;
-        else { player.facing = player.pendingDir ?? (player.facing === 1 ? -1 : 1); player.pendingDir = null; player.turnArmed = false; setState(resolveLocomotionState()); }
-      }
-      return;
-    }
-    if (player.state === 'crouchReload') {
-      player.animIdx = Math.min(crouchReloadFrames.length - 1, Math.floor(player.stateElapsed / (RELOAD_MS / crouchReloadFrames.length)));
-      if (player.stateElapsed >= RELOAD_MS) { applyReloadFromReserve(); player.isCrouched = true; setState('crouchHold', CROUCH_HOLD_INDEX); }
-      return;
-    }
-    if (player.state === 'reload') {
-      player.animIdx = Math.min(reloadFrames.length - 1, Math.floor(player.stateElapsed / (RELOAD_MS / reloadFrames.length)));
-      if (player.stateElapsed >= RELOAD_MS) { applyReloadFromReserve(); setState(resolveLocomotionState()); }
-      return;
-    }
-    if (player.state === 'aim') {
-      player.animTimer += dtMs;
-      if (player.animTimer >= 60) { player.animTimer = 0; if (player.animIdx < AIM_LAST_INDEX) player.animIdx++; else setState('hold'); }
-      return;
-    }
-    if (player.state === 'holster') {
-      player.animTimer += dtMs;
-      while (player.animTimer >= 55 && player.state === 'holster') {
-        player.animTimer -= 55;
-        if (player.animIdx > 0) player.animIdx--;
-        else { player.aimEngaged = false; setState('idle', 0); }
-      }
-      return;
-    }
-    if (player.state === 'shootMove') {
-      if (!canShoot() || moveDir === 0) { setState(resolveLocomotionState()); return; }
-      player.animTimer += dtMs;
-      while (player.animTimer >= 80) { player.animTimer -= 80; player.animIdx = (player.animIdx + 1) % shootMoveFrames.length; }
-      return;
-    }
-
-    const seqMap = {
-      walk: { frames: walkFrames, ms: 95 },
-      sprint: { frames: sprintFrames, ms: SPRINT_FRAME_MS },
-      hold: { frames: holdFrames, ms: 150 },
-      aimWalk: { frames: aimWalkFrames, ms: 95 }
-    };
-    const cfg = seqMap[player.state];
-    if (!cfg) return;
-    player.animTimer += dtMs;
-    while (player.animTimer >= cfg.ms) {
-      player.animTimer -= cfg.ms;
-      player.animIdx = (player.animIdx + 1) % cfg.frames.length;
-    }
+    syncHud();
   }
 
   function getActiveSprite() {
+    if (player.isDown) return resolveSprite(crouchFrames[CROUCH_HOLD_INDEX]);
     switch (player.state) {
-      case 'climbUp': return climbBoxFrames[Math.max(0, Math.min(climbBoxFrames.length - 1, player.animIdx))];
-      case 'climbDown': return climbDownFrames[Math.max(0, Math.min(climbDownFrames.length - 1, player.animIdx))];
-      case 'crouchDown': case 'crouchHold': case 'standUp': return crouchFrames[Math.max(0, Math.min(CROUCH_HOLD_INDEX, player.animIdx))];
-      case 'crouchReload': return crouchReloadFrames[Math.max(0, Math.min(crouchReloadFrames.length - 1, player.animIdx))];
-      case 'crouchFire': return canShoot() ? crouchFireFrames[Math.max(0, Math.min(CROUCH_FIRE_END_INDEX, player.animIdx))] : crouchFrames[CROUCH_HOLD_INDEX];
-      case 'fire': return canShoot() ? fireFrames[Math.max(0, Math.min(STAND_FIRE_HOLD_INDEX, player.animIdx))] : holdFrames[player.animIdx % holdFrames.length];
+      case 'climbUp': return resolveSprite(climbBoxFrames[player.animIdx % climbBoxFrames.length]);
+      case 'climbDown': return resolveSprite(climbDownFrames[player.animIdx % climbDownFrames.length]);
+      case 'crouchDown':
+      case 'crouchHold':
+      case 'standUp': return resolveSprite(crouchFrames[Math.max(0, Math.min(CROUCH_HOLD_INDEX, player.animIdx))]);
+      case 'crouchReload': return resolveSprite(crouchReloadFrames[player.animIdx % crouchReloadFrames.length]);
+      case 'crouchFire': return resolveSprite(crouchFireFrames[Math.max(0, Math.min(CROUCH_FIRE_END_INDEX, player.animIdx))]);
       case 'turn': {
-        const seq = player.turnArmed ? armedTurnFrames : turnFrames;
-        return seq[Math.max(0, Math.min(seq.length - 1, player.animIdx))];
+        const list = player.turnArmed ? armedTurnFrames : turnFrames;
+        return resolveSprite(list[player.animIdx % list.length]);
       }
-      case 'walk': return walkFrames[player.animIdx % walkFrames.length];
-      case 'sprint': return sprintFrames[player.animIdx % sprintFrames.length];
-      case 'aim': case 'holster': return aimFrames[Math.max(0, Math.min(AIM_LAST_INDEX, player.animIdx))];
-      case 'hold': return holdFrames[player.animIdx % holdFrames.length];
-      case 'aimWalk': return aimWalkFrames[player.animIdx % aimWalkFrames.length];
-      case 'shootMove': return shootMoveFrames[player.animIdx % shootMoveFrames.length];
-      case 'reload': return reloadFrames[player.animIdx % reloadFrames.length];
-      default: return idleFrames[player.animIdx % idleFrames.length];
+      case 'walk': return resolveSprite(walkFrames[player.animIdx % walkFrames.length]);
+      case 'sprint': return resolveSprite(sprintFrames[player.animIdx % sprintFrames.length]);
+      case 'aim':
+      case 'holster': return resolveSprite(aimFrames[Math.max(0, Math.min(AIM_LAST_INDEX, player.animIdx))]);
+      case 'aimWalk': return resolveSprite(aimWalkFrames[player.animIdx % aimWalkFrames.length]);
+      case 'shootMove': return resolveSprite(shootMoveFrames[player.animIdx % shootMoveFrames.length]);
+      case 'hold': return resolveSprite(holdFrames[player.animIdx % holdFrames.length]);
+      case 'fire': return resolveSprite(fireFrames[Math.max(0, Math.min(STAND_FIRE_HOLD_INDEX, player.animIdx))]);
+      case 'reload': return resolveSprite(reloadFrames[player.animIdx % reloadFrames.length]);
+      default: return resolveSprite(idleFrames[Math.max(0, Math.min(IDLE_HOLD_INDEX, player.animIdx))]);
     }
   }
 
-  function getSpriteForRemoteEntity(ent) {
-    switch (ent.state) {
-      case 'climbUp': return climbBoxFrames[Math.max(0, Math.min(climbBoxFrames.length - 1, ent.animIdx || 0))];
-      case 'climbDown': return climbDownFrames[Math.max(0, Math.min(climbDownFrames.length - 1, ent.animIdx || 0))];
-      case 'crouchDown': case 'crouchHold': case 'standUp': return crouchFrames[Math.max(0, Math.min(CROUCH_HOLD_INDEX, ent.animIdx || CROUCH_HOLD_INDEX))];
-      case 'crouchReload': return crouchReloadFrames[Math.max(0, Math.min(crouchReloadFrames.length - 1, ent.animIdx || 0))];
-      case 'crouchFire': return crouchFireFrames[Math.max(0, Math.min(CROUCH_FIRE_END_INDEX, ent.animIdx || 0))];
-      case 'fire': return fireFrames[Math.max(0, Math.min(STAND_FIRE_HOLD_INDEX, ent.animIdx || 0))];
-      case 'turn': {
-        const seq = ent.turnArmed ? armedTurnFrames : turnFrames;
-        return seq[Math.max(0, Math.min(seq.length - 1, ent.animIdx || 0))];
-      }
-      case 'walk': return walkFrames[(ent.animIdx || 0) % walkFrames.length];
-      case 'sprint': return sprintFrames[(ent.animIdx || 0) % sprintFrames.length];
-      case 'aim': case 'holster': return aimFrames[Math.max(0, Math.min(AIM_LAST_INDEX, ent.animIdx || 0))];
-      case 'hold': return holdFrames[(ent.animIdx || 0) % holdFrames.length];
-      case 'aimWalk': return aimWalkFrames[(ent.animIdx || 0) % aimWalkFrames.length];
-      case 'shootMove': return shootMoveFrames[(ent.animIdx || 0) % shootMoveFrames.length];
-      case 'reload': return reloadFrames[(ent.animIdx || 0) % reloadFrames.length];
-      default: return ent.isCrouched ? crouchFrames[CROUCH_HOLD_INDEX] : holdFrames[0];
+  function getP2DuelActiveSprite() {
+    if (p2Duel.state === 'climbUp') return resolveSprite(climbBoxFrames[p2Duel.animIdx % climbBoxFrames.length]);
+    if (p2Duel.state === 'climbDown') return resolveSprite(climbDownFrames[p2Duel.animIdx % climbDownFrames.length]);
+    if (p2Duel.state === 'crouchDown' || p2Duel.state === 'crouchHold' || p2Duel.state === 'standUp') {
+      return resolveSprite(crouchFrames[Math.max(0, Math.min(CROUCH_HOLD_INDEX, p2Duel.animIdx))]);
     }
+    if (p2Duel.state === 'crouchReload') return resolveSprite(crouchReloadFrames[p2Duel.animIdx % crouchReloadFrames.length]);
+    if (p2Duel.state === 'crouchFire') return resolveSprite(crouchFireFrames[Math.max(0, Math.min(CROUCH_FIRE_END_INDEX, p2Duel.animIdx))]);
+    if (p2Duel.state === 'turn') {
+      const list = p2Duel.turnArmed ? armedTurnFrames : turnFrames;
+      return resolveSprite(list[p2Duel.animIdx % list.length]);
+    }
+    if (p2Duel.state === 'walk') return resolveSprite(walkFrames[p2Duel.animIdx % walkFrames.length]);
+    if (p2Duel.state === 'sprint') return resolveSprite(sprintFrames[p2Duel.animIdx % sprintFrames.length]);
+    if (p2Duel.state === 'aim' || p2Duel.state === 'holster') {
+      return resolveSprite(aimFrames[Math.max(0, Math.min(AIM_LAST_INDEX, p2Duel.animIdx))]);
+    }
+    if (p2Duel.state === 'aimWalk') return resolveSprite(aimWalkFrames[p2Duel.animIdx % aimWalkFrames.length]);
+    if (p2Duel.state === 'shootMove') return resolveSprite(shootMoveFrames[p2Duel.animIdx % shootMoveFrames.length]);
+    if (p2Duel.state === 'fire') return resolveSprite(fireFrames[Math.max(0, Math.min(STAND_FIRE_HOLD_INDEX, p2Duel.animIdx))]);
+    if (p2Duel.state === 'reload') return resolveSprite(reloadFrames[p2Duel.animIdx % reloadFrames.length]);
+    if (p2Duel.state === 'idle') return resolveSprite(idleFrames[Math.max(0, Math.min(IDLE_HOLD_INDEX, p2Duel.animIdx))]);
+    return resolveSprite(holdFrames[0]);
   }
 
-  function drawP2DuelCharacter(floorY, metrics) {
-    if (!p2Duel.active || !p2Duel.alive || !metrics) return;
-    const sx = Math.round(p2Duel.x - cameraX);
-    if (sx < -180 || sx > W + 180) return;
-
-    const supportY = getSupportYForEntity(p2Duel, floorY);
-    const sprite = resolveSprite(getSpriteForRemoteEntity(p2Duel));
-    if (!sprite || !sprite.loaded || !sprite.naturalWidth || !sprite.naturalHeight) return;
-
-    const b = sprite.bounds || { x: 0, y: 0, w: sprite.naturalWidth, h: sprite.naturalHeight, footY: sprite.naturalHeight };
-    const footY = b.footY || (b.y + b.h);
-    const isRemClimb = p2Duel.state === 'climbUp' || p2Duel.state === 'climbDown';
-    const stateScale = isRemClimb
-      ? CLIMB_SCALE_FACTOR
-      : (p2Duel.isCrouched
-          ? CROUCH_SCALE_FACTOR
-          : (p2Duel.state === 'idle'
-              ? IDLE_SCALE_FACTOR
-              : (['walk', 'aimWalk', 'shootMove'].includes(p2Duel.state) ? WALK_SCALE_FACTOR : 1)));
-    const scale = metrics.scale * stateScale;
-    const bodyH = Math.max(1, footY - b.y) * scale;
-    const rivalLabel = isOnlineP2() ? 'P1' : 'P2';
-
+  function drawGroundShadow(screenX, footY, rx = 34, ry = 8, alpha = 0.55) {
     ctx.save();
-    drawGroundShadow(sx, supportY + 2, p2Duel.isCrouched ? 32 : 28, 7, 0.54);
-
-    ctx.fillStyle = '#93c5fd';
-    ctx.font = 'bold 9.5px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${rivalLabel} • ${p2Duel.name} (${Math.round(p2Duel.hp)} HP)`, sx, supportY - bodyH - 22);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(sx - 24, supportY - bodyH - 17, 48, 5);
-    ctx.fillStyle = '#3b82f6';
-    ctx.fillRect(sx - 24, supportY - bodyH - 17, 48 * Math.max(0, p2Duel.hp / p2Duel.maxHp), 5);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(sx - 24, supportY - bodyH - 11, 48, 4);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 24, supportY - bodyH - 11, 48 * Math.max(0, p2Duel.armor / p2Duel.maxArmor), 4);
-
-    ctx.translate(sx, supportY);
-    ctx.scale(p2Duel.facing, 1);
-    const tint = p2Duel.hitFlashMs > 0 ? `rgba(255, 255, 255, ${Math.min(0.45, p2Duel.hitFlashMs / 200)})` : null;
-    drawTintedSprite(sprite, -((b.x + b.w * 0.5) * scale), -(footY * scale), sprite.naturalWidth * scale, sprite.naturalHeight * scale, tint);
-    ctx.restore();
-  }
-
-  function drawHorizontalBackdropAndDepth(floorY, bounds) {
-    if (mapBackdropImg.loaded && mapBackdropImg.naturalWidth && mapBackdropImg.naturalHeight) {
-      const imgW = mapBackdropImg.naturalWidth, imgH = mapBackdropImg.naturalHeight;
-      const scale = Math.max(floorY / (imgH * MAP_IMAGE_FLOOR_RATIO), (H + 24) / imgH, (bounds.mapWidth + 32) / imgW);
-      const drawW = imgW * scale, drawH = imgH * scale;
-      const drawY = floorY - drawH * MAP_IMAGE_FLOOR_RATIO;
-      const maxCamX = Math.max(1, bounds.mapWidth - W);
-      const drawX = -(Math.max(0, Math.min(1, cameraX / maxCamX))) * Math.max(0, drawW - W);
-
-      ctx.save();
-      ctx.drawImage(mapBackdropImg, Math.floor(drawX), Math.floor(drawY), Math.ceil(drawW), Math.ceil(drawH));
-      if (drawY + drawH < H + 20) {
-        ctx.fillStyle = '#0f1520';
-        ctx.fillRect(-16, drawY + drawH - 2, W + 32, H - (drawY + drawH) + 26);
-      }
-      ctx.restore();
-      return;
-    }
-
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, floorY);
-    skyGrad.addColorStop(0, '#0d131d');
-    skyGrad.addColorStop(1, '#1b2638');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(-16, 0, W + 32, floorY);
-
-    const groundGrad = ctx.createLinearGradient(0, floorY, 0, H);
-    groundGrad.addColorStop(0, '#1c2636');
-    groundGrad.addColorStop(1, '#0e141e');
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(-16, floorY, W + 32, H - floorY + 24);
-  }
-
-  function drawGroundShadow(screenX, surfaceY, radiusX, radiusY, opacity = 0.52) {
-    ctx.save();
-    const grad = ctx.createRadialGradient(screenX, surfaceY, 2, screenX, surfaceY, radiusX);
-    grad.addColorStop(0, `rgba(2, 4, 8, ${opacity})`);
-    grad.addColorStop(0.65, `rgba(2, 4, 8, ${(opacity * 0.48).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(2, 4, 8, 0)');
+    const grad = ctx.createRadialGradient(screenX, footY, 2, screenX, footY, rx);
+    grad.addColorStop(0, `rgba(0, 0, 0, ${alpha})`);
+    grad.addColorStop(0.65, `rgba(0, 0, 0, ${(alpha * 0.55).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(screenX, surfaceY, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.ellipse(screenX, footY, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  function drawCoverBoxes() {
-    const floorY = Math.round(H * 0.78);
-    const boxes = getBoxesWorld();
+  function drawScenario(floorY, bounds, boxes) {
+    ctx.fillStyle = '#07090d';
+    ctx.fillRect(-16, -16, W + 32, H + 32);
+
+    if (mapBackdropImg.loaded && mapBackdropImg.naturalWidth && mapBackdropImg.naturalHeight) {
+      const imgW = mapBackdropImg.naturalWidth;
+      const imgH = mapBackdropImg.naturalHeight;
+      const scaleForFloor = floorY / (imgH * MAP_IMAGE_FLOOR_RATIO);
+      const scaleForHeight = (H + 24) / imgH;
+      const scaleForMapWidth = (bounds.mapWidth + 32) / imgW;
+      const scale = Math.max(scaleForFloor, scaleForHeight, scaleForMapWidth);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+      const drawY = floorY - drawH * MAP_IMAGE_FLOOR_RATIO;
+      const maxCamX = Math.max(1, bounds.mapWidth - W);
+      const camRatio = Math.max(0, Math.min(1, cameraX / maxCamX));
+      const maxPanX = Math.max(0, drawW - W);
+      const drawX = -camRatio * maxPanX;
+      ctx.drawImage(mapBackdropImg, drawX, drawY, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#11161f';
+      ctx.fillRect(-16, -16, W + 32, floorY + 16);
+      ctx.fillStyle = '#0b0e14';
+      ctx.fillRect(-16, floorY, W + 32, H - floorY + 16);
+    }
+
+    drawBackMistLayer(floorY);
+
     const crateImg = resolveSprite(boxSprite);
-
     for (const box of boxes) {
-      const rect = getBoxRenderRect(box, crateImg);
-      const sx = rect.x - cameraX;
-      if (sx + rect.w < -80 || sx > W + 80) continue;
-      const centerX = (box.left + box.right) * 0.5 - cameraX;
+      const sx = Math.round(box.left - cameraX);
+      if (sx + BOX_WIDTH < -40 || sx > W + 40) continue;
+      drawGroundShadow(sx + BOX_WIDTH * 0.5, floorY + 2, BOX_WIDTH * 0.52, 8, 0.55);
 
-      drawGroundShadow(centerX, floorY + 3, BOX_WIDTH * 0.62, 11, 0.58);
-      ctx.save();
       if (crateImg && crateImg.loaded && crateImg.naturalWidth && crateImg.naturalHeight) {
-        ctx.drawImage(crateImg, sx, rect.y, rect.w, rect.h);
+        const boxRender = getBoxRenderRect(box, crateImg);
+        ctx.drawImage(crateImg, boxRender.x - cameraX, boxRender.y, boxRender.w, boxRender.h);
       } else {
-        ctx.fillStyle = '#3d2817';
-        ctx.strokeStyle = '#a16c3b';
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(box.left - cameraX, box.top, BOX_WIDTH, BOX_HEIGHT);
-        ctx.strokeRect(box.left - cameraX, box.top, BOX_WIDTH, BOX_HEIGHT);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx, box.top, BOX_WIDTH, BOX_HEIGHT);
       }
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(box.label, centerX, box.top - 7);
-      ctx.restore();
     }
   }
 
-  function drawBloodSplashes() {
-    for (const sp of bloodSplashes) {
+  function drawPenumbraDarknessOverlay() {
+    if (edgeVisionDarkness <= 0.005) return;
+    const cw = penumbraCanvas.width;
+    const ch = penumbraCanvas.height;
+    penumbraCtx.clearRect(0, 0, cw, ch);
+    penumbraCtx.globalCompositeOperation = 'source-over';
+    penumbraCtx.fillStyle = `rgba(2, 5, 11, ${edgeVisionDarkness.toFixed(3)})`;
+    penumbraCtx.fillRect(0, 0, cw, ch);
+    penumbraCtx.globalCompositeOperation = 'destination-out';
+
+    const floorY = Math.round(H * 0.78);
+    const bounds = getMapBounds();
+    const beam = getHelicopterBeamGeometry(floorY, bounds);
+    const heliClearAlpha = Math.min(1, 0.72 + heliVisionClearFactor * 0.28);
+
+    const heliConeCut = penumbraCtx.createLinearGradient(beam.heliScreenX, beam.heliY, beam.targetScreenX, beam.targetY);
+    heliConeCut.addColorStop(0, `rgba(0, 0, 0, ${(heliClearAlpha * 0.85).toFixed(3)})`);
+    heliConeCut.addColorStop(0.6, `rgba(0, 0, 0, ${heliClearAlpha.toFixed(3)})`);
+    heliConeCut.addColorStop(1, `rgba(0, 0, 0, ${heliClearAlpha.toFixed(3)})`);
+
+    penumbraCtx.fillStyle = heliConeCut;
+    penumbraCtx.beginPath();
+    penumbraCtx.moveTo(beam.heliScreenX - beam.halfWidthTop * 1.4, beam.heliY);
+    penumbraCtx.lineTo(beam.heliScreenX + beam.halfWidthTop * 1.4, beam.heliY);
+    penumbraCtx.lineTo(beam.targetScreenX + beam.halfWidthBottom * 1.35, beam.targetY + 12);
+    penumbraCtx.lineTo(beam.targetScreenX - beam.halfWidthBottom * 1.35, beam.targetY + 12);
+    penumbraCtx.closePath();
+    penumbraCtx.fill();
+
+    const poolCut = penumbraCtx.createRadialGradient(
+      beam.targetScreenX, floorY - 12, beam.halfWidthBottom * 0.15,
+      beam.targetScreenX, floorY - 12, beam.halfWidthBottom * 1.55
+    );
+    poolCut.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    poolCut.addColorStop(0.65, 'rgba(0, 0, 0, 0.72)');
+    poolCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    penumbraCtx.fillStyle = poolCut;
+    penumbraCtx.beginPath();
+    penumbraCtx.ellipse(beam.targetScreenX, floorY - 12, beam.halfWidthBottom * 1.55, 58, 0, 0, Math.PI * 2);
+    penumbraCtx.fill();
+
+    const pScreenX = player.x - cameraX;
+    const pSupportY = getSupportYForEntity(player, floorY);
+    const localAura = penumbraCtx.createRadialGradient(pScreenX, pSupportY - 68, 22, pScreenX, pSupportY - 68, Math.max(150, W * 0.22));
+    localAura.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    localAura.addColorStop(0.55, 'rgba(0, 0, 0, 0.34)');
+    localAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    penumbraCtx.fillStyle = localAura;
+    penumbraCtx.beginPath();
+    penumbraCtx.arc(pScreenX, pSupportY - 68, Math.max(150, W * 0.22), 0, Math.PI * 2);
+    penumbraCtx.fill();
+
+    ctx.drawImage(penumbraCanvas, 0, 0);
+  }
+
+  function drawBloodAndBullets() {
+    for (const b of bloodSplashes) {
+      const alpha = Math.max(0, b.lifeMs / b.maxLifeMs);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, sp.lifeMs / sp.maxLifeMs));
-      ctx.fillStyle = sp.color;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.ellipse(sp.x - cameraX, sp.y, sp.stuckOnFloor ? sp.radius * 1.45 : sp.radius, sp.stuckOnFloor ? sp.radius * 0.55 : sp.radius, 0, 0, Math.PI * 2);
+      if (b.stuckOnFloor) ctx.ellipse(b.x - cameraX, b.y, b.radius * 1.5, b.radius * 0.65, 0, 0, Math.PI * 2);
+      else ctx.arc(b.x - cameraX, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const b of playerBullets) {
+      const sx = b.x - cameraX;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx - Math.sign(b.vx) * 20, b.y);
+      ctx.lineTo(sx, b.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.roundRect(sx - 5, b.y - 1.5, 10, 3, 1.5);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const eb of enemyBullets) {
+      const sx = eb.x - cameraX;
+      ctx.save();
+      ctx.strokeStyle = eb.fromP2 ? 'rgba(96, 165, 250, 0.38)' : 'rgba(248, 113, 113, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx - Math.sign(eb.vx) * 20, eb.y);
+      ctx.lineTo(sx, eb.y);
+      ctx.stroke();
+
+      ctx.fillStyle = eb.fromP2 ? '#93c5fd' : '#fca5a5';
+      ctx.beginPath();
+      ctx.roundRect(sx - 5, eb.y - 1.5, 10, 3, 1.5);
       ctx.fill();
       ctx.restore();
     }
   }
 
-  function drawScreenEdgeVisionVignette(floorY, bounds) {
-    const alpha = Math.max(0, Math.min(MAX_EDGE_DARKNESS, edgeVisionDarkness));
-    if (alpha <= 0.01) return;
+  function drawDuelP2(floorY, metrics) {
+    if (!isDuel1v1Mode || !p2Duel.active || !p2Duel.alive) return;
+    const sx = Math.round(p2Duel.x - cameraX);
+    if (sx < -160 || sx > W + 160) return;
+    const supportY = getSupportYForEntity(p2Duel, floorY);
+    const p2Sprite = getP2DuelActiveSprite();
 
-    penumbraCtx.clearRect(0, 0, W, H);
-    penumbraCtx.globalCompositeOperation = 'source-over';
+    if (p2Sprite && p2Sprite.loaded && p2Sprite.naturalWidth && p2Sprite.naturalHeight && metrics) {
+      const b = p2Sprite.bounds || { x: 0, y: 0, w: p2Sprite.naturalWidth, h: p2Sprite.naturalHeight, footY: p2Sprite.naturalHeight };
+      const footY = b.footY || (b.y + b.h);
+      const isP2Idle = p2Duel.state === 'idle';
+      const isP2Walk = p2Duel.state === 'walk';
+      const stateScale = isClimbAnimStateForEntity(p2Duel)
+        ? CLIMB_SCALE_FACTOR
+        : (p2Duel.isCrouched
+          ? CROUCH_SCALE_FACTOR
+          : (isP2Idle ? IDLE_SCALE_FACTOR : (isP2Walk ? WALK_SCALE_FACTOR : 1)));
+      const footAdjust = isP2Idle ? IDLE_FOOT_OFFSET_PX : 0;
+      const scale = metrics.scale * stateScale;
+      const bodyH = Math.max(1, footY - b.y) * scale;
 
-    const grad = penumbraCtx.createRadialGradient(
-      W * 0.5, floorY - 50, Math.max(70, Math.min(W, H) * 0.16),
-      W * 0.5, floorY - 50, Math.max(260, Math.max(W, H) * 0.68)
-    );
-    grad.addColorStop(0, `rgba(4, 7, 13, ${(alpha * 0.18).toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(4, 7, 13, ${(alpha * 0.55).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(2, 4, 9, ${alpha.toFixed(3)})`);
-    penumbraCtx.fillStyle = grad;
-    penumbraCtx.fillRect(0, 0, W, H);
+      ctx.save();
+      drawGroundShadow(sx, supportY + 2, 29, 7, 0.48);
 
-    penumbraCtx.globalCompositeOperation = 'destination-out';
+      const rivalTag = isOnlineP2() ? 'P1' : 'P2';
+      const labelY = supportY - bodyH - 25;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText(`${rivalTag} • ${p2Duel.name}`, sx, labelY);
 
-    if (player.x !== null && !player.isDown) {
-      const px = Math.max(30, Math.min(W - 30, player.x - cameraX));
-      const py = Math.max(50, Math.min(H - 50, floorY - 72));
-      const pGrad = penumbraCtx.createRadialGradient(px, py, 24, px, py, Math.max(120, Math.min(W, H) * 0.34));
-      pGrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-      pGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.30)');
-      pGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      penumbraCtx.fillStyle = pGrad;
-      penumbraCtx.beginPath();
-      penumbraCtx.arc(px, py, Math.max(120, Math.min(W, H) * 0.34), 0, Math.PI * 2);
-      penumbraCtx.fill();
+      const barW = 46;
+      const barX = sx - barW / 2;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(barX, labelY + 5, barW, 5);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(barX, labelY + 5, barW * Math.max(0, p2Duel.armor / p2Duel.maxArmor), 5);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(barX, labelY + 11, barW, 5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(barX, labelY + 11, barW * Math.max(0, p2Duel.hp / p2Duel.maxHp), 5);
+
+      ctx.translate(sx, supportY + footAdjust);
+      ctx.scale(p2Duel.facing, 1);
+      drawTintedSprite(
+        p2Sprite,
+        -((b.x + b.w * 0.5) * scale),
+        -(footY * scale),
+        p2Sprite.naturalWidth * scale,
+        p2Sprite.naturalHeight * scale,
+        p2Duel.hitFlashMs > 0 ? 'rgba(255, 255, 255, 0.72)' : null
+      );
+      ctx.restore();
     }
-
-    const beam = getHelicopterBeamGeometry(floorY, bounds);
-    penumbraCtx.save();
-    penumbraCtx.filter = 'blur(26px)';
-    const clearGrad = penumbraCtx.createLinearGradient(beam.heliScreenX, 0, beam.targetScreenX, floorY);
-    clearGrad.addColorStop(0, 'rgba(0, 0, 0, 0.45)');
-    clearGrad.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
-    penumbraCtx.fillStyle = clearGrad;
-    penumbraCtx.beginPath();
-    penumbraCtx.moveTo(beam.heliScreenX - beam.halfWidthTop, beam.heliY);
-    penumbraCtx.lineTo(beam.heliScreenX + beam.halfWidthTop, beam.heliY);
-    penumbraCtx.lineTo(beam.targetScreenX + beam.halfWidthBottom * 1.25, floorY + 24);
-    penumbraCtx.lineTo(beam.targetScreenX - beam.halfWidthBottom * 1.25, floorY + 24);
-    penumbraCtx.closePath();
-    penumbraCtx.fill();
-    penumbraCtx.restore();
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(penumbraCanvas, 0, 0);
-    ctx.restore();
   }
 
-  function drawDamageVignette() {
-    const totalAlpha = Math.min(0.65, damageVignetteAlpha + (player.hp > 0 && player.hp <= 25 ? 0.18 : 0));
-    if (totalAlpha <= 0.01) return;
-    const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.30, W * 0.5, H * 0.5, Math.max(W, H) * 0.74);
-    grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
-    grad.addColorStop(1, `rgba(220, 38, 38, ${totalAlpha})`);
-    ctx.save();
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+  function isClimbAnimStateForEntity(ent) {
+    return ent.state === 'climbUp' || ent.state === 'climbDown';
   }
 
   function render() {
     ctx.clearRect(0, 0, W, H);
-    if (missionPhase !== 'playing' || player.x === null) return;
+    if (missionPhase === 'cutscene' || missionPhase === 'menu') return;
 
     const floorY = Math.round(H * 0.78);
     const bounds = getMapBounds();
+    const boxes = getBoxesWorld();
+    const metrics = getUniformCharacterMetrics();
+
+    let shakeX = recoilKickX;
+    let shakeY = recoilKickY;
+    if (screenShakeTimerMs > 0) {
+      const ratio = screenShakeTimerMs / Math.max(1, screenShakeDurationMs);
+      const amp = screenShakeMagnitude * ratio;
+      shakeX += (Math.random() * 2 - 1) * amp;
+      shakeY += (Math.random() * 2 - 1) * amp * 0.75;
+    }
 
     ctx.save();
-    let shakeX = recoilKickX, shakeY = recoilKickY;
-    if (screenShakeTimerMs > 0) {
-      const mag = screenShakeMagnitude * (screenShakeTimerMs / Math.max(1, screenShakeDurationMs));
-      shakeX += (Math.random() - 0.5) * 2 * mag;
-      shakeY += (Math.random() - 0.5) * 2 * mag;
-    }
     ctx.translate(shakeX, shakeY);
 
-    drawHorizontalBackdropAndDepth(floorY, bounds);
-    drawBackMistLayer(floorY);
-    drawBloodSplashes();
-    drawShellCasings();
-    drawCoverBoxes();
-
-    const metrics = getUniformCharacterMetrics();
+    drawScenario(floorY, bounds, boxes);
     drawStoryBots(floorY, metrics);
     drawAmmoPickups(floorY);
-    drawP2DuelCharacter(floorY, metrics);
+    drawDuelP2(floorY, metrics);
+    drawSmokePuffs();
+    drawShellCasings();
 
-    const sx = Math.round(player.x - cameraX);
-    const supportY = getSupportYForEntity(player, floorY);
-    const sprite = resolveSprite(getActiveSprite());
-    let scale = 1, isCrouchingNow = false;
+    const activeSprite = getActiveSprite();
+    const pScreenX = Math.round(player.x - cameraX);
+    const pSupportY = getSupportYForEntity(player, floorY);
 
-    if (sprite && sprite.loaded && sprite.naturalWidth && sprite.naturalHeight && metrics) {
-      const b = sprite.bounds || { x: 0, y: 0, w: sprite.naturalWidth, h: sprite.naturalHeight, footY: sprite.naturalHeight };
+    if (activeSprite && activeSprite.loaded && activeSprite.naturalWidth && activeSprite.naturalHeight && metrics) {
+      const b = activeSprite.bounds || { x: 0, y: 0, w: activeSprite.naturalWidth, h: activeSprite.naturalHeight, footY: activeSprite.naturalHeight };
       const footY = b.footY || (b.y + b.h);
-      isCrouchingNow = player.isCrouched || isCrouchAnimState();
+      const isIdlePose = player.state === 'idle' && !player.isDown;
+      const isWalkPose = player.state === 'walk' && !player.isDown;
       const stateScale = isClimbAnimState()
         ? CLIMB_SCALE_FACTOR
-        : (isCrouchingNow
-            ? CROUCH_SCALE_FACTOR
-            : (player.state === 'idle'
-                ? IDLE_SCALE_FACTOR
-                : (['walk', 'aimWalk', 'shootMove'].includes(player.state) ? WALK_SCALE_FACTOR : 1)));
-      scale = metrics.scale * stateScale;
+        : (player.isCrouched || isCrouchAnimState()
+          ? CROUCH_SCALE_FACTOR
+          : (isIdlePose ? IDLE_SCALE_FACTOR : (isWalkPose ? WALK_SCALE_FACTOR : 1)));
+      const footAdjust = isIdlePose ? IDLE_FOOT_OFFSET_PX : 0;
+      const scale = metrics.scale * stateScale;
+      const drawW = activeSprite.naturalWidth * scale;
+      const drawH = activeSprite.naturalHeight * scale;
+      const centerX = b.x + b.w * 0.5;
 
       ctx.save();
-      const shadowY = supportY + (player.state === 'idle' ? IDLE_FOOT_OFFSET_PX : 2);
-      drawGroundShadow(sx, shadowY, isCrouchingNow ? 34 : 30, 8, 0.58);
-
-      if (isDuel1v1Mode) {
-        const bodyH = Math.max(1, footY - b.y) * scale;
-        ctx.fillStyle = '#fca5a5';
-        ctx.font = 'bold 9.5px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P1 • ${player.name}`, sx, supportY - bodyH - 14);
-      }
-
-      ctx.translate(sx, supportY);
+      drawGroundShadow(pScreenX, pSupportY + 2, player.isCrouched ? 36 : 31, 7, 0.56);
+      ctx.translate(pScreenX, pSupportY + footAdjust);
       ctx.scale(player.facing, 1);
-      const drawX = -((b.x + b.w * 0.5) * scale);
-      const drawY = -(footY * scale) + (player.state === 'idle' ? IDLE_FOOT_OFFSET_PX : 0);
-      const playerTint = player.hitFlashMs > 0 ? `rgba(255, 255, 255, ${Math.min(0.45, player.hitFlashMs / 200)})` : null;
-      drawTintedSprite(sprite, drawX, drawY, sprite.naturalWidth * scale, sprite.naturalHeight * scale, playerTint);
+      drawTintedSprite(
+        activeSprite,
+        -(centerX * scale),
+        -(footY * scale),
+        drawW,
+        drawH,
+        player.hitFlashMs > 0 ? 'rgba(239, 68, 68, 0.65)' : null
+      );
       ctx.restore();
     }
 
-    drawForegroundGroundFog(floorY, bounds);
-    drawScreenEdgeVisionVignette(floorY, bounds);
-    drawBeaconLightCones(floorY, bounds);
+    const standingMuzzle = getStandingMuzzleWorldPos(player.x, player.facing, pSupportY, holdFrames[0], metrics ? metrics.scale : null);
+    drawSubtlePlayerLaser(standingMuzzle, bounds);
 
-    const muzzlePos = isCrouchingNow
-      ? getCrouchedMuzzleWorldPos(player.x, player.facing, supportY, metrics, sprite)
-      : getStandingMuzzleWorldPos(player.x, player.facing, supportY, sprite, scale);
-    drawSubtlePlayerLaser(muzzlePos, bounds);
-
-    for (const pb of playerBullets) {
-      const bx = pb.x - cameraX;
-      ctx.save();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bx - player.facing * 14, pb.y);
-      ctx.lineTo(bx, pb.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const eb of enemyBullets) {
-      const bx = eb.x - cameraX;
-      ctx.save();
-      ctx.strokeStyle = '#f87171';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bx - Math.sign(eb.vx || 1) * 12, eb.y);
-      ctx.lineTo(bx, eb.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    drawSmokePuffs();
+    drawBloodAndBullets();
     drawMuzzleFlashesAndImpacts();
+    drawForegroundGroundFog(floorY, bounds);
+    drawBeaconLightCones(floorY, bounds);
+    drawPenumbraDarknessOverlay();
 
-    for (const t of floatingTags) {
+    for (const tag of floatingTags) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, t.lifeMs / t.maxLifeMs));
+      ctx.globalAlpha = Math.min(1, tag.life / 420);
+      ctx.fillStyle = tag.color;
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, t.x - cameraX, t.y);
+      ctx.fillText(tag.text, tag.x - cameraX, tag.y);
       ctx.restore();
     }
 
     ctx.restore();
-    drawDamageVignette();
+
+    if (damageVignetteAlpha > 0.01) {
+      const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.25, W * 0.5, H * 0.5, Math.max(W, H) * 0.68);
+      vig.addColorStop(0, 'rgba(220, 38, 38, 0)');
+      vig.addColorStop(1, `rgba(185, 28, 28, ${damageVignetteAlpha.toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+    }
   }
 
-  let lastTime = performance.now();
+  let lastFrame = performance.now();
   function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    update(dt, now);
+    const dtMs = Math.min(50, now - lastFrame);
+    lastFrame = now;
+    update(dtMs);
     render();
     requestAnimationFrame(loop);
   }
 
-  syncDifficultyUi();
   startPlaySequence();
   requestAnimationFrame(loop);
 })();
 </script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getDatabase, ref, get, set, update, onValue, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
+const firebaseConfig = {
+  apiKey: "AIzaSyBcC95W4D3jF2_jF2_placeholder",
+  authDomain: "bajo-fuego-9e64f.firebaseapp.com",
+  databaseURL: "https://bajo-fuego-9e64f-default-rtdb.firebaseio.com",
+  projectId: "bajo-fuego-9e64f",
+  storageBucket: "bajo-fuego-9e64f.firebasestorage.app",
+  messagingSenderId: "849102938475",
+  appId: "1:849102938475:web:0a1b2c3d4e5f6a7b8c9d0e"
+};
 
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>
-(() => {
-  'use strict';
-  const cfg = {
-    apiKey: "AIzaSyAaTyys-UTA24OTEGrmsIlAPjOP_HJY8PY",
-    authDomain: "bajo-fuego-9e64f.firebaseapp.com",
-    databaseURL: "https://bajo-fuego-9e64f-default-rtdb.firebaseio.com",
-    projectId: "bajo-fuego-9e64f",
-    storageBucket: "bajo-fuego-9e64f.firebasestorage.app",
-    messagingSenderId: "153474524621",
-    appId: "1:153474524621:web:4d6711aec78795ebabd084"
-  };
+const overlay = document.getElementById("bfRoomOverlay");
+const homeView = document.getElementById("bfRoomHome");
+const waitingView = document.getElementById("bfRoomWaiting");
+const codeInput = document.getElementById("bfRoomCodeInput");
+const codeDisplay = document.getElementById("bfRoomCodeDisplay");
+const roleText = document.getElementById("bfRoomRole");
+const statusText = document.getElementById("bfRoomStatus");
+const createBtn = document.getElementById("bfCreateRoom");
+const joinBtn = document.getElementById("bfJoinRoom");
+const copyBtn = document.getElementById("bfCopyRoomCode");
+const leaveBtn = document.getElementById("bfLeaveRoom");
+const closeBtn = document.getElementById("bfRoomClose");
 
-  const $ = id => document.getElementById(id);
-  const overlay = $('bfRoomOverlay');
-  const home = $('bfRoomHome');
-  const waiting = $('bfRoomWaiting');
-  const status = $('bfRoomStatus');
-  const codeDisplay = $('bfRoomCodeDisplay');
-  const codeInput = $('bfRoomCodeInput');
+let currentUser = null;
+let roomCode = null;
+let role = null; // "host" (P1) | "guest" (P2)
+let unsubscribeRoom = null;
+let stateSyncTimer = null;
+let localShotSeq = 0;
+let lastShotPayload = null;
+let lastKnownRematchSeq = 0;
 
-  let auth = null;
-  let db = null;
-  let user = null;
-  let currentCode = null;
-  let currentRole = null; // 'host' (P1) | 'guest' (P2)
-  let roomRef = null;
-  let roomListener = null;
-  let opponentStateListener = null;
-  let opponentStateRef = null;
-  let stateSyncInterval = null;
-  let openedSelectorForSession = false;
-  let lastRematchEpoch = 0;
-  let localShotSeq = 0;
-  let lastShotPayload = null;
-  let lastSentStateJson = '';
+function setStatus(msg) {
+  statusText.textContent = msg;
+}
 
-  const say = message => { status.textContent = message; };
-  const show = () => {
-    overlay.classList.add('open');
-    if (currentCode && roomRef) {
-      home.classList.add('bf-room-hidden');
-      waiting.classList.remove('bf-room-hidden');
-    } else {
-      home.classList.remove('bf-room-hidden');
-      waiting.classList.add('bf-room-hidden');
-      say('Conectando con Firebase…');
-    }
-  };
-  const hide = () => overlay.classList.remove('open');
-  const makeCode = () => Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '7');
-
-  async function ensureFirebase() {
-    if (!window.firebase) {
-      say('No se pudo cargar Firebase. Comprueba tu conexión a internet.');
-      throw new Error('Firebase SDK no disponible');
-    }
-    if (!firebase.apps.length) firebase.initializeApp(cfg);
-    auth = firebase.auth();
-    db = firebase.database();
-    if (!auth.currentUser) await auth.signInAnonymously();
-    user = auth.currentUser;
-    return user;
+function generateCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
   }
+  return out;
+}
 
-  function stopGameplaySync() {
-    if (stateSyncInterval !== null) {
-      clearInterval(stateSyncInterval);
-      stateSyncInterval = null;
-    }
-    if (opponentStateRef && opponentStateListener) {
-      opponentStateRef.off('value', opponentStateListener);
-    }
-    opponentStateRef = null;
-    opponentStateListener = null;
-    lastSentStateJson = '';
+function showHome() {
+  homeView.classList.remove("bf-room-hidden");
+  waitingView.classList.add("bf-room-hidden");
+}
+
+function showWaiting(code, roleLabel) {
+  codeDisplay.textContent = code;
+  roleText.textContent = roleLabel;
+  homeView.classList.add("bf-room-hidden");
+  waitingView.classList.remove("bf-room-hidden");
+}
+
+function stopStateSyncLoop() {
+  if (stateSyncTimer !== null) {
+    clearInterval(stateSyncTimer);
+    stateSyncTimer = null;
   }
+}
 
-  function clearRoomListener() {
-    stopGameplaySync();
-    if (roomRef && roomListener) roomRef.off('value', roomListener);
-    roomListener = null;
-  }
-
-  function startRealtimeDuelSync() {
-    if (!roomRef || !currentRole) return;
-    stopGameplaySync();
-
-    const myNodeName = currentRole === 'host' ? 'p1State' : 'p2State';
-    const oppNodeName = currentRole === 'host' ? 'p2State' : 'p1State';
-    const myStateRef = roomRef.child(myNodeName);
-    opponentStateRef = roomRef.child(oppNodeName);
-
-    opponentStateListener = snap => {
-      const val = snap.val();
-      if (!val || !window.bfOnlineBridge) return;
-      window.bfOnlineBridge.applyRemoteOpponentState(val);
+function startStateSyncLoop() {
+  stopStateSyncLoop();
+  stateSyncTimer = setInterval(async () => {
+    if (!roomCode || !role || !window.bfOnlineBridge || typeof window.bfOnlineBridge.getLocalDuelSnapshot !== "function") return;
+    const snap = window.bfOnlineBridge.getLocalDuelSnapshot();
+    const stateNode = role === "host" ? "p1State" : "p2State";
+    const payload = {
+      ...snap,
+      shotSeq: localShotSeq,
+      ...(lastShotPayload || {}),
+      updatedAt: serverTimestamp()
     };
-    opponentStateRef.on('value', opponentStateListener);
-
-    stateSyncInterval = setInterval(() => {
-      if (!roomRef || !window.bfOnlineBridge) return;
-      const snap = window.bfOnlineBridge.getLocalDuelSnapshot();
-      if (lastShotPayload) {
-        snap.shotSeq = lastShotPayload.shotSeq;
-        snap.shotX = lastShotPayload.shotX;
-        snap.shotY = lastShotPayload.shotY;
-        snap.shotFacing = lastShotPayload.shotFacing;
-        snap.shotCrouched = lastShotPayload.shotCrouched;
-      }
-      const serialized = JSON.stringify(snap);
-      if (serialized !== lastSentStateJson) {
-        lastSentStateJson = serialized;
-        myStateRef.set(snap).catch(() => {});
-      }
-    }, 55);
-  }
-
-  async function createRoom() {
     try {
-      say('Preparando sala…');
-      await ensureFirebase();
-      const code = makeCode();
-      const ref = db.ref('salas_1v1/' + code);
-      const payload = {
-        hostUid: user.uid,
-        guestUid: null,
-        hostOnline: true,
-        guestOnline: false,
-        status: 'waiting',
-        phase: 'lobby',
-        selectorStep: 'chars',
-        p1SlotIdx: 0,
-        p1Confirmed: true,
-        p2SlotIdx: null,
-        p2Confirmed: false,
-        mapSlotIdx: null,
-        mapConfirmed: false,
-        cinematicStartAt: 0,
-        rematchEpoch: 0,
-        createdAt: firebase.database.ServerValue.TIMESTAMP
+      await update(ref(db, `salas_1v1/${roomCode}/${stateNode}`), payload);
+    } catch (_) {}
+  }, 65);
+}
+
+async function leaveRoom(returnToMenu = true) {
+  stopStateSyncLoop();
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
+  }
+  const oldCode = roomCode;
+  const oldRole = role;
+  roomCode = null;
+  role = null;
+  localShotSeq = 0;
+  lastShotPayload = null;
+  lastKnownRematchSeq = 0;
+  showHome();
+  overlay.classList.remove("open");
+
+  if (oldCode && oldRole) {
+    try {
+      const onlineField = oldRole === "host" ? "hostOnline" : "guestOnline";
+      const patch = {
+        [onlineField]: false,
+        status: "abandoned",
+        updatedAt: serverTimestamp()
       };
-      const result = await ref.transaction(current => current === null ? payload : undefined);
-      if (!result.committed) {
-        say('No se pudo reservar el código. Inténtalo otra vez.');
-        return;
+      if (oldRole === "guest") {
+        patch.p2Confirmed = false;
       }
-      currentCode = code;
-      currentRole = 'host';
-      roomRef = ref;
-      openedSelectorForSession = false;
-      lastRematchEpoch = 0;
-      localShotSeq = 0;
-      lastShotPayload = null;
-      ref.child('hostOnline').onDisconnect().set(false);
-      showRoom(code, 'Anfitrión (P1)');
-      watchRoom();
-    } catch (e) {
-      console.error(e);
-      say('No se pudo crear la sala. Revisa que las reglas de Realtime Database estén publicadas.');
-    }
+      await update(ref(db, `salas_1v1/${oldCode}`), patch);
+    } catch (_) {}
   }
 
-  async function joinRoom() {
-    const code = (codeInput.value || '').trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(code)) {
-      say('Escribe un código válido de 6 caracteres.');
+  if (returnToMenu && window.bfOnlineBridge && typeof window.bfOnlineBridge.exitToMenuClean === "function") {
+    window.bfOnlineBridge.exitToMenuClean();
+  }
+  setStatus(currentUser ? "Listo para crear o unirte a una sala" : "Conectando con Firebase…");
+}
+
+function listenRoom(code) {
+  if (unsubscribeRoom) unsubscribeRoom();
+  unsubscribeRoom = onValue(ref(db, `salas_1v1/${code}`), (snap) => {
+    if (!snap.exists()) {
+      setStatus("La sala fue cerrada.");
+      leaveRoom(true);
       return;
     }
-    try {
-      say('Buscando sala…');
-      await ensureFirebase();
-      const ref = db.ref('salas_1v1/' + code);
-      const result = await ref.transaction(current => {
-        if (!current || !current.hostUid || current.hostUid === user.uid || current.guestUid) return;
-        current.guestUid = user.uid;
-        current.guestOnline = true;
-        current.status = 'paired';
-        current.phase = 'selecting';
-        current.selectorStep = 'chars';
-        current.p2SlotIdx = null;
-        current.p2Confirmed = false;
-        current.mapSlotIdx = null;
-        current.mapConfirmed = false;
-        return current;
-      });
-      if (!result.committed) {
-        say('La sala no existe, ya está ocupada o no admite tu entrada.');
-        return;
-      }
-      currentCode = code;
-      currentRole = 'guest';
-      roomRef = ref;
-      openedSelectorForSession = false;
-      lastRematchEpoch = 0;
+    const data = snap.val();
+
+    if (data.status === "abandoned" && data.phase === "playing") {
+      setStatus("El otro jugador abandonó el duelo.");
+      leaveRoom(true);
+      return;
+    }
+
+    if (window.bfOnlineBridge && typeof window.bfOnlineBridge.syncRoomSelection === "function") {
+      window.bfOnlineBridge.syncRoomSelection(data);
+    }
+
+    if (typeof data.rematchSeq === "number" && data.rematchSeq > lastKnownRematchSeq) {
+      lastKnownRematchSeq = data.rematchSeq;
       localShotSeq = 0;
       lastShotPayload = null;
-      ref.child('guestOnline').onDisconnect().set(false);
-      showRoom(code, 'Invitado (P2)');
-      watchRoom();
-    } catch (e) {
-      console.error(e);
-      say('No se pudo entrar. Comprueba las reglas de seguridad de Firebase.');
-    }
-  }
-
-  function showRoom(code, roleLabel) {
-    home.classList.add('bf-room-hidden');
-    waiting.classList.remove('bf-room-hidden');
-    codeDisplay.textContent = code;
-    $('bfRoomRole').textContent = 'Conectado como: ' + roleLabel;
-    $('bfCopyRoomCode').classList.toggle('bf-room-hidden', currentRole === 'guest');
-    say(currentRole === 'host'
-      ? 'Sala creada. Comparte el código con P2…'
-      : 'Conectado a la sala. Entrando a selección de personajes…');
-  }
-
-  function watchRoom() {
-    clearRoomListener();
-    roomListener = snap => {
-      const data = snap.val();
-      if (!data) {
-        say('La sala fue cerrada por el anfitrión.');
-        if (openedSelectorForSession && window.bfOnlineBridge) {
-          openedSelectorForSession = false;
-          window.bfOnlineBridge.exitToMenuClean();
-        }
-        currentCode = null;
-        currentRole = null;
-        roomRef = null;
-        home.classList.remove('bf-room-hidden');
-        waiting.classList.add('bf-room-hidden');
-        return;
-      }
-
-      if (data.guestUid && data.guestOnline) {
-        say('¡Conectados! Entrando al duelo 1VS1 sincronizado…');
-        if (!openedSelectorForSession && window.bfOnlineBridge) {
-          openedSelectorForSession = true;
-          hide();
-          window.bfOnlineBridge.openSelectorForRoom(
-            currentRole === 'host' ? 'p1' : 'p2',
-            currentCode,
-            data
-          );
-          startRealtimeDuelSync();
-        } else if (window.bfOnlineBridge) {
-          window.bfOnlineBridge.syncRoomSelection(data);
-        }
-
-        if (typeof data.rematchEpoch === 'number' && data.rematchEpoch > 0 && data.rematchEpoch !== lastRematchEpoch) {
-          lastRematchEpoch = data.rematchEpoch;
-          localShotSeq = 0;
-          lastShotPayload = null;
-          lastSentStateJson = '';
-          if (window.bfOnlineBridge) {
-            window.bfOnlineBridge.triggerRematchFromHost(data.rematchEpoch);
-          }
-        }
-      } else if (openedSelectorForSession) {
-        say('El otro jugador se desconectó de la sala.');
-        openedSelectorForSession = false;
-        stopGameplaySync();
-        if (window.bfOnlineBridge) {
-          window.bfOnlineBridge.exitToMenuClean();
-        }
-        show();
-      } else {
-        say('Sala activa. Comparte el código y espera al invitado.');
-      }
-    };
-    roomRef.on('value', roomListener);
-  }
-
-  async function leaveRoom(returnToMenu = false) {
-    clearRoomListener();
-    const refToClean = roomRef;
-    const roleToClean = currentRole;
-    currentCode = null;
-    currentRole = null;
-    roomRef = null;
-    openedSelectorForSession = false;
-    lastRematchEpoch = 0;
-    localShotSeq = 0;
-    lastShotPayload = null;
-
-    if (refToClean && user) {
-      try {
-        if (roleToClean === 'host') {
-          await refToClean.remove();
-        } else {
-          await refToClean.update({
-            guestOnline: false,
-            status: 'waiting',
-            phase: 'lobby',
-            guestUid: null,
-            p2SlotIdx: null,
-            p2Confirmed: false,
-            mapSlotIdx: null,
-            mapConfirmed: false,
-            p2State: null
-          });
-        }
-      } catch (e) {
-        console.warn(e);
+      if (role === "guest" && window.bfOnlineBridge && typeof window.bfOnlineBridge.triggerRematchFromHost === "function") {
+        window.bfOnlineBridge.triggerRematchFromHost(data.cinematicStartAt || Date.now());
       }
     }
 
-    home.classList.remove('bf-room-hidden');
-    waiting.classList.add('bf-room-hidden');
-    codeInput.value = '';
-    say('Has salido de la sala.');
-    if (returnToMenu && window.bfOnlineBridge) {
-      hide();
-      window.bfOnlineBridge.exitToMenuClean();
-    }
-  }
-
-  // Sincronización de selección de personaje (P1 y P2) y mapa (solo P1)
-  window.addEventListener('bf:online-selection-update', e => {
-    if (!roomRef || !currentRole || !e.detail) return;
-    const d = e.detail;
-    if (currentRole === 'guest' && d.role === 'p2') {
-      roomRef.update({
-        p2SlotIdx: d.p2SlotIdx,
-        p2Confirmed: Boolean(d.p2Confirmed)
-      }).catch(() => {});
-    } else if (currentRole === 'host' && d.role === 'p1') {
-      roomRef.update({
-        p1SlotIdx: d.p1SlotIdx,
-        p1Confirmed: true,
-        selectorStep: d.selectorStep || 'chars',
-        mapSlotIdx: typeof d.mapSlotIdx === 'number' ? d.mapSlotIdx : null,
-        mapConfirmed: Boolean(d.mapConfirmed)
-      }).catch(() => {});
+    const rivalState = role === "host" ? data.p2State : data.p1State;
+    if (rivalState && window.bfOnlineBridge && typeof window.bfOnlineBridge.applyRemoteOpponentState === "function") {
+      window.bfOnlineBridge.applyRemoteOpponentState(rivalState);
     }
   });
+}
 
-  // Cuando P1 pulsa INICIAR DUELO, ambos celulares arrancan las animaciones/cinemáticas al mismo tiempo
-  window.addEventListener('bf:online-start-cinematic', e => {
-    if (!roomRef || currentRole !== 'host' || !e.detail) return;
-    roomRef.update({
-      selectorStep: 'maps',
-      mapSlotIdx: e.detail.mapSlotIdx,
+async function createRoom() {
+  if (!currentUser) {
+    setStatus("Espera un segundo, conectando sesión…");
+    return;
+  }
+  createBtn.disabled = true;
+  try {
+    let code = generateCode();
+    let roomRef = ref(db, `salas_1v1/${code}`);
+    let snap = await get(roomRef);
+    while (snap.exists()) {
+      code = generateCode();
+      roomRef = ref(db, `salas_1v1/${code}`);
+      snap = await get(roomRef);
+    }
+
+    const initialRoom = {
+      code,
+      hostUid: currentUser.uid,
+      hostOnline: true,
+      guestUid: null,
+      guestOnline: false,
+      status: "waiting",
+      phase: "selector",
+      selectorStep: "chars",
+      p1SlotIdx: 0,
+      p1Confirmed: true,
+      p2SlotIdx: null,
+      p2Confirmed: false,
+      mapSlotIdx: null,
+      mapConfirmed: false,
+      rematchSeq: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+
+    await set(roomRef, initialRoom);
+
+    onDisconnect(ref(db, `salas_1v1/${code}/hostOnline`)).set(false);
+    onDisconnect(ref(db, `salas_1v1/${code}/status`)).set("abandoned");
+
+    roomCode = code;
+    role = "host";
+    localShotSeq = 0;
+    lastShotPayload = null;
+    lastKnownRematchSeq = 0;
+
+    overlay.classList.remove("open");
+    listenRoom(code);
+    startStateSyncLoop();
+
+    if (window.bfOnlineBridge && typeof window.bfOnlineBridge.openSelectorForRoom === "function") {
+      window.bfOnlineBridge.openSelectorForRoom("p1", code, initialRoom);
+    }
+  } catch (err) {
+    setStatus("No se pudo crear la sala: " + err.message);
+  } finally {
+    createBtn.disabled = false;
+  }
+}
+
+async function joinRoom() {
+  if (!currentUser) {
+    setStatus("Espera un segundo, conectando sesión…");
+    return;
+  }
+  const code = codeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 4) {
+    setStatus("Escribe un código válido.");
+    return;
+  }
+  joinBtn.disabled = true;
+  try {
+    const roomRef = ref(db, `salas_1v1/${code}`);
+    const snap = await get(roomRef);
+    if (!snap.exists()) {
+      setStatus("Esa sala no existe.");
+      return;
+    }
+    const data = snap.val();
+    if (!data.hostOnline || data.status === "abandoned") {
+      setStatus("La sala ya no está disponible.");
+      return;
+    }
+    if (data.guestUid && data.guestUid !== currentUser.uid && data.guestOnline) {
+      setStatus("La sala ya está llena.");
+      return;
+    }
+
+    const joinPatch = {
+      guestUid: currentUser.uid,
+      guestOnline: true,
+      status: "ready",
+      updatedAt: serverTimestamp()
+    };
+    await update(roomRef, joinPatch);
+
+    onDisconnect(ref(db, `salas_1v1/${code}/guestOnline`)).set(false);
+    onDisconnect(ref(db, `salas_1v1/${code}/p2Confirmed`)).set(false);
+
+    roomCode = code;
+    role = "guest";
+    localShotSeq = 0;
+    lastShotPayload = null;
+    lastKnownRematchSeq = typeof data.rematchSeq === "number" ? data.rematchSeq : 0;
+
+    overlay.classList.remove("open");
+    listenRoom(code);
+    startStateSyncLoop();
+
+    if (window.bfOnlineBridge && typeof window.bfOnlineBridge.openSelectorForRoom === "function") {
+      window.bfOnlineBridge.openSelectorForRoom("p2", code, { ...data, ...joinPatch });
+    }
+  } catch (err) {
+    setStatus("Error al entrar: " + err.message);
+  } finally {
+    joinBtn.disabled = false;
+  }
+}
+
+window.addEventListener("bf:open-room-panel", () => {
+  showHome();
+  overlay.classList.add("open");
+  codeInput.focus();
+});
+
+window.addEventListener("bf:online-selection-update", async (e) => {
+  if (!roomCode || !role) return;
+  const d = e.detail || {};
+  const patch = { updatedAt: serverTimestamp() };
+  if (role === "host") {
+    if (typeof d.p1SlotIdx === "number") patch.p1SlotIdx = d.p1SlotIdx;
+    if (typeof d.p1Confirmed === "boolean") patch.p1Confirmed = d.p1Confirmed;
+    if (typeof d.selectorStep === "string") patch.selectorStep = d.selectorStep;
+    patch.mapSlotIdx = typeof d.mapSlotIdx === "number" ? d.mapSlotIdx : null;
+    if (typeof d.mapConfirmed === "boolean") patch.mapConfirmed = d.mapConfirmed;
+  } else if (role === "guest") {
+    if (typeof d.p2SlotIdx === "number") patch.p2SlotIdx = d.p2SlotIdx;
+    if (typeof d.p2Confirmed === "boolean") patch.p2Confirmed = d.p2Confirmed;
+  }
+  try {
+    await update(ref(db, `salas_1v1/${roomCode}`), patch);
+  } catch (_) {}
+});
+
+window.addEventListener("bf:online-start-cinematic", async (e) => {
+  if (!roomCode || role !== "host") return;
+  const d = e.detail || {};
+  try {
+    await update(ref(db, `salas_1v1/${roomCode}`), {
+      selectorStep: "maps",
+      mapSlotIdx: typeof d.mapSlotIdx === "number" ? d.mapSlotIdx : 0,
       mapConfirmed: true,
-      phase: 'cinematic',
-      cinematicStartAt: e.detail.startEpochMs || Date.now()
-    }).catch(() => {});
-  });
+      phase: "cinematic",
+      cinematicStartAt: d.startEpochMs || Date.now(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (_) {}
+});
 
-  // Cuando el duelo entra en combate
-  window.addEventListener('duelo1vs1ListoParaIniciar', () => {
-    if (!roomRef || currentRole !== 'host') return;
-    roomRef.update({ phase: 'fighting' }).catch(() => {});
-  });
+window.addEventListener("duelo1vs1ListoParaIniciar", async () => {
+  if (!roomCode || role !== "host") return;
+  try {
+    await update(ref(db, `salas_1v1/${roomCode}`), {
+      phase: "playing",
+      status: "playing",
+      updatedAt: serverTimestamp()
+    });
+  } catch (_) {}
+});
 
-  // Cuando el jugador local dispara en 1v1
-  window.addEventListener('bf:online-local-shot', e => {
-    if (!roomRef || !currentRole || !e.detail) return;
-    localShotSeq += 1;
-    lastShotPayload = {
-      shotSeq: localShotSeq,
-      shotX: e.detail.shotX,
-      shotY: e.detail.shotY,
-      shotFacing: e.detail.shotFacing,
-      shotCrouched: Boolean(e.detail.shotCrouched)
-    };
-  });
+window.addEventListener("bf:online-local-shot", (e) => {
+  if (!roomCode || !role) return;
+  const d = e.detail || {};
+  localShotSeq += 1;
+  lastShotPayload = {
+    shotX: d.shotX,
+    shotY: d.shotY,
+    shotFacing: d.shotFacing,
+    shotCrouched: Boolean(d.shotCrouched)
+  };
+});
 
-  // Revancha sincronizada controlada por P1
-  window.addEventListener('bf:online-request-rematch', () => {
-    if (!roomRef || currentRole !== 'host') return;
-    const epoch = Date.now();
-    lastRematchEpoch = epoch;
-    localShotSeq = 0;
-    lastShotPayload = null;
-    lastSentStateJson = '';
-    roomRef.update({
-      phase: 'fighting',
-      rematchEpoch: epoch,
-      p1State: null,
-      p2State: null
-    }).catch(() => {});
-  });
+window.addEventListener("bf:online-request-rematch", async () => {
+  if (!roomCode || role !== "host") return;
+  localShotSeq = 0;
+  lastShotPayload = null;
+  lastKnownRematchSeq += 1;
+  try {
+    await update(ref(db, `salas_1v1/${roomCode}`), {
+      phase: "playing",
+      status: "playing",
+      rematchSeq: lastKnownRematchSeq,
+      cinematicStartAt: Date.now(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (_) {}
+});
 
-  // Salir limpio desde el selector o desde el combate
-  window.addEventListener('bf:leave-online-duel', () => {
-    leaveRoom(true);
-  });
+window.addEventListener("bf:leave-online-duel", () => {
+  leaveRoom(true);
+});
 
-  window.addEventListener('bf:open-room-panel', show);
-  $('bfCreateRoom').addEventListener('click', createRoom);
-  $('bfJoinRoom').addEventListener('click', joinRoom);
-  $('bfRoomClose').addEventListener('click', hide);
-  $('bfLeaveRoom').addEventListener('click', () => leaveRoom(false));
-  $('bfCopyRoomCode').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(currentCode);
-      say('Código copiado: ' + currentCode);
-    } catch (_) {
-      say('Tu código es: ' + currentCode);
-    }
-  });
-  codeInput.addEventListener('input', () => {
-    codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  });
+createBtn.addEventListener("click", createRoom);
+joinBtn.addEventListener("click", joinRoom);
+leaveBtn.addEventListener("click", () => leaveRoom(true));
+closeBtn.addEventListener("click", () => {
+  if (roomCode) leaveRoom(true);
+  else overlay.classList.remove("open");
+});
+copyBtn.addEventListener("click", async () => {
+  if (!roomCode) return;
+  try {
+    await navigator.clipboard.writeText(roomCode);
+    setStatus("Código copiado: " + roomCode);
+  } catch {
+    setStatus("Código de sala: " + roomCode);
+  }
+});
 
-  ensureFirebase()
-    .then(() => say('Firebase conectado. Puedes crear una sala o introducir un código.'))
-    .catch(() => say('No se pudo conectar con Firebase. Revisa la conexión y las reglas.'));
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  if (user) {
+    setStatus("Conectado · Listo para crear o unirte a una sala");
+  }
+});
 
-  window.addEventListener('beforeunload', () => {
-    if (roomRef && currentRole === 'host') roomRef.remove();
-  });
-})();
+signInAnonymously(auth).catch((err) => {
+  setStatus("Error de autenticación anónima: " + err.message);
+});
 </script>
 </body>
 </html>
